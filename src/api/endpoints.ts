@@ -20,6 +20,7 @@ import type {
   StudentDetail,
   TeacherStudentSummary,
 } from '../types/classes';
+import type { Avatar, AvatarList, VideoStatusResponse, Voice } from '../types/heygen';
 
 // ── Auth ────────────────────────────────────────────────────────────
 
@@ -166,6 +167,33 @@ export const learningApi = {
     api.get<Progress>(`/progress/${userCurriculumId}`).then((r) => r.data),
 };
 
+// ── Avatar video ────────────────────────────────────────────────────
+
+export const videoApi = {
+  avatars: () => api.get<AvatarList>('/heygen/avatars').then((r) => r.data),
+
+  voices: () => api.get<Voice[]>('/heygen/voices').then((r) => r.data),
+
+  // consent: the user is the person in the photo, or has their permission
+  createAvatar: (body: { name: string; photo: File; consent: boolean; voiceId?: string }) => {
+    const form = new FormData();
+    form.append('name', body.name);
+    form.append('photo', body.photo);
+    form.append('consent', String(body.consent));
+    if (body.voiceId) form.append('voiceId', body.voiceId);
+    return api.post<Avatar>('/heygen/avatars', form, { timeout: 0 }).then((r) => r.data);
+  },
+
+  deleteAvatar: (id: string) => api.delete(`/heygen/avatars/${id}`),
+
+  // Pick the course's avatar and start (or retry) its lesson videos.
+  choose: (userCurriculumId: string, body: { avatarId: string; voiceId?: string }) =>
+    api.post<VideoStatusResponse>(`/heygen/video/${userCurriculumId}`, body).then((r) => r.data),
+
+  status: (userCurriculumId: string) =>
+    api.get<VideoStatusResponse>(`/heygen/video/${userCurriculumId}/status`).then((r) => r.data),
+};
+
 // React Query keys, so pages invalidate the same caches.
 export const queryKeys = {
   me: ['me'] as const,
@@ -180,4 +208,7 @@ export const queryKeys = {
   children: ['children'] as const,
   child: (id: string) => ['children', id] as const,
   childCurricula: (id: string) => ['children', id, 'curricula'] as const,
+  avatars: ['avatars'] as const,
+  voices: ['voices'] as const,
+  videoStatus: (ucId: string) => ['video', ucId] as const,
 };

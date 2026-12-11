@@ -66,7 +66,10 @@ export function PersonalizationFormPage() {
         prev ? { ...prev, hasLesson: true } : prev,
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.uploads });
-      navigate(`/curriculum/${id}`, { replace: true });
+      // Video and mixed courses pick who teaches them next; the text is
+      // built meanwhile and the videos start once both are ready.
+      const wantsVideo = course.preferences.mediaPreference === 'video' || course.preferences.mediaPreference === 'mixed';
+      navigate(wantsVideo ? `/curriculum/${id}/avatar` : `/curriculum/${id}`, { replace: true });
     },
     onError: (err) => {
       const apiError = toApiError(err);
@@ -99,8 +102,6 @@ export function PersonalizationFormPage() {
   function handleFinish() {
     if (!learningStyle || !learningPace || !mediaPreference || enroll.isPending) return;
     setError(null);
-    // Video lessons and the Avatar Picker arrive in Milestone 4. Until then
-    // every course is built as text, so video/mixed go straight to enrolling too.
     enroll.mutate();
   }
 

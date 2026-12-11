@@ -8,9 +8,18 @@ test('S4: personalize with each media preference → generating → overview', a
   for (const media of ['Text', 'Audio', 'Video', 'Mixed']) {
     await uploadCurriculum(page, `E2E ${media} course`);
     await personalize(page, { media });
-    await expect(page).toHaveURL(/\/curriculum\/[a-f0-9]{24}$/);
-    await expect(page.getByRole('heading', { name: 'Building your course…' })).toBeVisible();
-    await waitForCourse(page);
+    if (media === 'Video' || media === 'Mixed') {
+      // Video courses ask who teaches them first; the text is built meanwhile.
+      await expect(page.getByRole('heading', { name: 'Choose your avatar' })).toBeVisible();
+      await page.getByRole('button', { name: 'Skip for now' }).click();
+      await expect(page).toHaveURL(/\/curriculum\/[a-f0-9]{24}$/);
+      await waitForCourse(page);
+      await expect(page.getByTestId('video-banner')).toContainText('Get video lessons');
+    } else {
+      await expect(page).toHaveURL(/\/curriculum\/[a-f0-9]{24}$/);
+      await expect(page.getByRole('heading', { name: 'Building your course…' })).toBeVisible();
+      await waitForCourse(page);
+    }
     await expect(page.getByText('Course Progress')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Start Learning' })).toBeVisible();
   }

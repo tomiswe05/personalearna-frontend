@@ -8,6 +8,8 @@ import { AppHeader } from '../../components/AppHeader';
 import { PageError, PageLoading, Spinner } from '../../components/PageState';
 import { ArrowLeftIcon, FileIcon } from '../../components/icons';
 import { PersonalizedOverview } from './PersonalizedOverview';
+import { CourseVideoBanner } from './LessonVideo';
+import { wantsVideo } from './useVideo';
 import { overviewFromCourse } from './overviewFromCourse';
 import styles from './CurriculumDetailPage.module.css';
 
@@ -158,11 +160,14 @@ export function CurriculumDetailPage() {
     }
 
     return shell(
-      <PersonalizedOverview
-        overview={overviewFromCourse(course)}
-        onContinue={() => navigate(`/curriculum/${id}/lesson`)}
-        onOpenLesson={(m, l) => navigate(`/curriculum/${id}/lesson/${m}/${l}`)}
-      />,
+      <>
+        {wantsVideo(course) && <CourseVideoBanner curriculumId={id} ucId={course._id} />}
+        <PersonalizedOverview
+          overview={overviewFromCourse(course)}
+          onContinue={() => navigate(`/curriculum/${id}/lesson`)}
+          onOpenLesson={(m, l) => navigate(`/curriculum/${id}/lesson/${m}/${l}`)}
+        />
+      </>,
     );
   }
 

@@ -92,6 +92,7 @@ export interface MicroLesson {
   videoStatus?: VideoStatus | null;
   videoThumbnail?: string | null;
   videoDuration?: number | null;
+  videoError?: string | null;
 }
 
 export interface CourseModule {
@@ -126,6 +127,7 @@ export interface UserCurriculum {
     avatarId?: string | null;
     voiceId?: string | null;
     isCustomAvatar: boolean;
+    name?: string | null;
   };
   metadata: PersonalizedMetadata;
   modules: CourseModule[];

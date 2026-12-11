@@ -1,40 +1,119 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { errorMessage } from '../../api/client';
+import { learningApi, queryKeys, videoApi } from '../../api/endpoints';
+import { PageError, PageLoading } from '../../components/PageState';
 import { ArrowLeftIcon, CheckIcon, SearchIcon } from '../../components/icons';
-import type { HeyGenAvatar } from '../../types/heygen';
+import type { Avatar } from '../../types/heygen';
+import { mediaUrl, useChooseAvatar } from './useVideo';
 import styles from './AvatarLibraryPage.module.css';
-
-// Placeholder faces standing in for real GET /heygen/avatars results —
-// swap MOCK_AVATARS for the live response once that call is wired up.
-const MOCK_AVATARS: HeyGenAvatar[] = [
-  { id: '1', name: 'Ava', preview_image_url: 'https://i.pravatar.cc/300?img=47', gender: 'female' },
-  { id: '2', name: 'Liam', preview_image_url: 'https://i.pravatar.cc/300?img=13', gender: 'male' },
-  { id: '3', name: 'Zoe', preview_image_url: 'https://i.pravatar.cc/300?img=32', gender: 'female' },
-  { id: '4', name: 'Noah', preview_image_url: 'https://i.pravatar.cc/300?img=52', gender: 'male' },
-  { id: '5', name: 'Maya', preview_image_url: 'https://i.pravatar.cc/300?img=45', gender: 'female' },
-  { id: '6', name: 'Ethan', preview_image_url: 'https://i.pravatar.cc/300?img=14', gender: 'male' },
-  { id: '7', name: 'Priya', preview_image_url: 'https://i.pravatar.cc/300?img=48', gender: 'female' },
-  { id: '8', name: 'Kofi', preview_image_url: 'https://i.pravatar.cc/300?img=51', gender: 'male' },
-  { id: '9', name: 'Elena', preview_image_url: 'https://i.pravatar.cc/300?img=44', gender: 'female' },
-];
 
 export function AvatarLibraryPage() {
   const navigate = useNavigate();
-  const { id } = useParams<{ id: string }>();
+  const { id = '' } = useParams<{ id: string }>();
+  const queryClient = useQueryClient();
   const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
 
-  const filteredAvatars = useMemo(() => {
+  const courseQuery = useQuery({ queryKey: queryKeys.course(id), queryFn: () => learningApi.course(id) });
+  const avatarsQuery = useQuery({ queryKey: queryKeys.avatars, queryFn: videoApi.avatars });
+  const ucId = courseQuery.data?._id ?? '';
+  const choose = useChooseAvatar(id, ucId);
+  const remove = useMutation({
+    mutationFn: (avatarId: string) => videoApi.deleteAvatar(avatarId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.avatars }),
+  });
+
+  // The course's current avatar is selected until the user picks another.
+  const selectedId = picked ?? courseQuery.data?.avatarConfig.avatarId ?? null;
+  const all = useMemo(
+    () => [...(avatarsQuery.data?.custom ?? []), ...(avatarsQuery.data?.library ?? [])],
+    [avatarsQuery.data],
+  );
+  const filter = (list: Avatar[]) => {
     const q = query.trim().toLowerCase();
-    if (!q) return MOCK_AVATARS;
-    return MOCK_AVATARS.filter((avatar) => avatar.name.toLowerCase().includes(q));
-  }, [query]);
-
-  const selectedAvatar = MOCK_AVATARS.find((avatar) => avatar.id === selectedId) ?? null;
+    return q ? list.filter((a) => a.name.toLowerCase().includes(q)) : list;
+  };
+  const custom = filter(avatarsQuery.data?.custom ?? []);
+  const library = filter(avatarsQuery.data?.library ?? []);
+  const selectedAvatar = all.find((a) => a.id === selectedId) ?? null;
 
   function handleContinue() {
-    if (!selectedAvatar) return;
-    navigate(`/curriculum/${id}/lesson`);
+    if (!selectedAvatar || !ucId || choose.isPending) return;
+    choose.mutate(
+      { avatarId: selectedAvatar.id },
+      { onSuccess: () => navigate(`/curriculum/${id}`, { replace: true }) },
+    );
+  }
+
+  function card(avatar: Avatar) {
+    const isSelected = avatar.id === selectedId;
+    return (
+      <div key={avatar.id} className={styles.cardWrap}>
+        <button
+          type="button"
+          className={`${styles.card} ${isSelected ? styles.cardSelected : ''}`}
+          onClick={() => setPicked(avatar.id)}
+          aria-pressed={isSelected}
+        >
+          <div className={styles.photoWrap}>
+            {avatar.previewImageUrl ? (
+              <img src={mediaUrl(avatar.previewImageUrl)} alt="" className={styles.photo} />
+            ) : (
+              <div className={styles.photo} />
+            )}
+            {isSelected && (
+              <span className={styles.checkBadge}>
+                <CheckIcon size={14} strokeWidth={3} />
+              </span>
+            )}
+          </div>
+          <span className={styles.name}>{avatar.name}</span>
+        </button>
+        {avatar.isCustom && (
+          <button
+            type="button"
+            className={styles.removeLink}
+            onClick={() => {
+              if (window.confirm(`Delete the avatar "${avatar.name}" and its photo?`)) remove.mutate(avatar.id);
+            }}
+            disabled={remove.isPending}
+            aria-label={`Delete ${avatar.name}`}
+          >
+            Delete
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  function body() {
+    if (avatarsQuery.isPending || courseQuery.isPending) return <PageLoading label="Loading avatars…" />;
+    if (avatarsQuery.isError) {
+      return <PageError message={errorMessage(avatarsQuery.error)} onRetry={() => avatarsQuery.refetch()} />;
+    }
+    if (courseQuery.isError) {
+      return <PageError message={errorMessage(courseQuery.error)} onRetry={() => courseQuery.refetch()} />;
+    }
+    return (
+      <>
+        {custom.length > 0 && (
+          <>
+            <h2 className={styles.sectionTitle}>Your avatars</h2>
+            <div className={styles.grid}>{custom.map(card)}</div>
+            <h2 className={styles.sectionTitle}>Library</h2>
+          </>
+        )}
+        <div className={styles.grid}>{library.map(card)}</div>
+        {custom.length + library.length === 0 && (
+          <p className={styles.emptyState}>
+            {query ? `No avatars match "${query}".` : 'No avatars are available right now.'}
+          </p>
+        )}
+        {remove.isError && <p className={styles.errorText}>{errorMessage(remove.error)}</p>}
+      </>
+    );
   }
 
   return (
@@ -61,47 +140,26 @@ export function AvatarLibraryPage() {
           <input
             type="text"
             placeholder="Search avatars..."
+            aria-label="Search avatars"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className={styles.searchInput}
           />
         </div>
 
-        <div className={styles.grid}>
-          {filteredAvatars.map((avatar) => {
-            const isSelected = avatar.id === selectedId;
-            return (
-              <button
-                key={avatar.id}
-                type="button"
-                className={`${styles.card} ${isSelected ? styles.cardSelected : ''}`}
-                onClick={() => setSelectedId(avatar.id)}
-              >
-                <div className={styles.photoWrap}>
-                  <img src={avatar.preview_image_url} alt="" className={styles.photo} />
-                  {isSelected && (
-                    <span className={styles.checkBadge}>
-                      <CheckIcon size={14} strokeWidth={3} />
-                    </span>
-                  )}
-                </div>
-                <span className={styles.name}>{avatar.name}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {filteredAvatars.length === 0 && (
-          <p className={styles.emptyState}>No avatars match "{query}".</p>
-        )}
+        {body()}
       </div>
 
       <div className={styles.continueBar}>
         <div className={styles.continueInner}>
           <div className={styles.continueInfo}>
-            {selectedAvatar ? (
+            {choose.isError ? (
+              <span className={styles.errorText}>{errorMessage(choose.error)}</span>
+            ) : selectedAvatar ? (
               <>
-                <img src={selectedAvatar.preview_image_url} alt="" className={styles.continueThumb} />
+                {selectedAvatar.previewImageUrl && (
+                  <img src={mediaUrl(selectedAvatar.previewImageUrl)} alt="" className={styles.continueThumb} />
+                )}
                 <span className={styles.continueLabel}>{selectedAvatar.name} selected</span>
               </>
             ) : (
@@ -111,10 +169,10 @@ export function AvatarLibraryPage() {
           <button
             type="button"
             className={styles.continueButton}
-            disabled={!selectedAvatar}
+            disabled={!selectedAvatar || !ucId || choose.isPending}
             onClick={handleContinue}
           >
-            Continue
+            {choose.isPending ? 'Starting…' : 'Continue'}
           </button>
         </div>
       </div>

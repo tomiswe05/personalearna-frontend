@@ -12,6 +12,7 @@ import { LessonPage, ResumeLesson } from '../pages/app/LessonPage';
 import { QuizPage } from '../pages/app/QuizPage';
 import { AvatarChoicePage } from '../pages/app/AvatarChoicePage';
 import { AvatarLibraryPage } from '../pages/app/AvatarLibraryPage';
+import { AvatarUploadPage } from '../pages/app/AvatarUploadPage';
 import { JoinClassPage } from '../pages/app/JoinClassPage';
 import { TeacherDashboardPage } from '../pages/teacher/TeacherDashboardPage';
 import { TeacherInvitePage } from '../pages/teacher/TeacherInvitePage';
@@ -46,10 +47,11 @@ export function AppRoutes() {
         <Route path="/curriculum/:id/lesson/:module/:lesson/quiz" element={<QuizPage />} />
         <Route path="/curriculum/:id/avatar" element={<AvatarChoicePage />} />
         <Route path="/curriculum/:id/avatar/library" element={<AvatarLibraryPage />} />
+        <Route path="/curriculum/:id/avatar/upload" element={<AvatarUploadPage />} />
         <Route path="/join-class" element={<JoinClassPage />} />
       </Route>
 
-      {/* Teacher and Parent pages still use sample data until Milestone 3. */}
+      {/* Role-only pages. */}
       <Route element={<RequireAuth roles={['teacher']} />}>
         <Route path="/teacher" element={<TeacherDashboardPage />} />
         <Route path="/teacher/invite" element={<TeacherInvitePage />} />

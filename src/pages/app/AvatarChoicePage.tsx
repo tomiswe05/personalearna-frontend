@@ -1,27 +1,19 @@
 import { useNavigate, useParams } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { queryKeys, videoApi } from '../../api/endpoints';
 import { ArrowLeftIcon } from '../../components/icons';
 import { UploadIllustration } from '../../components/UploadIllustration';
+import { mediaUrl } from './useVideo';
 import styles from './AvatarChoicePage.module.css';
 
-// Real placeholder face photos (no live HeyGen data yet) — swap for actual
-// avatar preview_image_urls from GET /heygen/avatars once wired up.
-const TEASER_AVATAR_URLS = [
-  'https://i.pravatar.cc/120?img=12',
-  'https://i.pravatar.cc/120?img=32',
-  'https://i.pravatar.cc/120?img=45',
-];
-
+// Shown after personalizing with Video or Mixed: who will teach the lessons?
 export function AvatarChoicePage() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
-
-  function handleUpload() {
-    navigate(`/curriculum/${id}/avatar/upload`);
-  }
-
-  function handleBrowseLibrary() {
-    navigate(`/curriculum/${id}/avatar/library`);
-  }
+  const avatarsQuery = useQuery({ queryKey: queryKeys.avatars, queryFn: videoApi.avatars });
+  const teasers = (avatarsQuery.data?.library ?? [])
+    .filter((a) => a.previewImageUrl)
+    .slice(0, 3);
 
   return (
     <div className={styles.page}>
@@ -30,9 +22,9 @@ export function AvatarChoicePage() {
       </header>
 
       <div className={styles.backRow}>
-        <button type="button" className={styles.backLink} onClick={() => navigate(`/curriculum/${id}/personalize`)}>
+        <button type="button" className={styles.backLink} onClick={() => navigate(`/curriculum/${id}`)}>
           <ArrowLeftIcon size={14} />
-          Back
+          Back to course
         </button>
       </div>
 
@@ -43,7 +35,11 @@ export function AvatarChoicePage() {
         </p>
 
         <div className={styles.splitRow}>
-          <button type="button" className={styles.panel} onClick={handleUpload}>
+          <button
+            type="button"
+            className={styles.panel}
+            onClick={() => navigate(`/curriculum/${id}/avatar/upload`)}
+          >
             <UploadIllustration size={160} />
             <h2 className={styles.panelTitle}>Upload a photo</h2>
             <p className={styles.panelSubtitle}>
@@ -56,10 +52,14 @@ export function AvatarChoicePage() {
             <div className={styles.divider} />
           </div>
 
-          <button type="button" className={styles.panel} onClick={handleBrowseLibrary}>
+          <button
+            type="button"
+            className={styles.panel}
+            onClick={() => navigate(`/curriculum/${id}/avatar/library`)}
+          >
             <div className={styles.avatarStack}>
-              {TEASER_AVATAR_URLS.map((url) => (
-                <img key={url} src={url} alt="" className={styles.stackedAvatar} />
+              {teasers.map((avatar) => (
+                <img key={avatar.id} src={mediaUrl(avatar.previewImageUrl)} alt="" className={styles.stackedAvatar} />
               ))}
             </div>
             <h2 className={styles.panelTitle}>Pick a character</h2>
@@ -69,6 +69,13 @@ export function AvatarChoicePage() {
             <span className={styles.panelCta}>Browse Characters</span>
           </button>
         </div>
+
+        <p className={styles.skipRow}>
+          <button type="button" className={styles.skipLink} onClick={() => navigate(`/curriculum/${id}`)}>
+            Skip for now
+          </button>{' '}
+          — your lessons are ready to read, and you can add an avatar from the course page later.
+        </p>
       </div>
     </div>
   );

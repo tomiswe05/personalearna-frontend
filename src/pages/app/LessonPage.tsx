@@ -6,7 +6,9 @@ import { learningApi, queryKeys } from '../../api/endpoints';
 import { AppHeader } from '../../components/AppHeader';
 import { PageError, PageLoading } from '../../components/PageState';
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon } from '../../components/icons';
+import { LessonVideo } from './LessonVideo';
 import { lessonPath, useLesson } from './useLesson';
+import { wantsVideo } from './useVideo';
 import styles from './LessonPage.module.css';
 
 // /curriculum/:id/lesson (the overview's "Continue Learning") goes to the
@@ -30,7 +32,7 @@ export function ResumeLesson() {
 
 export function LessonPage() {
   const navigate = useNavigate();
-  const { curriculumId, moduleNumber, lessonNumber, validPosition, courseQuery, ready, ucId, lessonQuery, refreshProgress } =
+  const { curriculumId, moduleNumber, lessonNumber, validPosition, courseQuery, course, ready, ucId, lessonQuery, refreshProgress } =
     useLesson();
   const [readProgress, setReadProgress] = useState(0);
 
@@ -124,6 +126,15 @@ export function LessonPage() {
             </span>
           )}
         </p>
+
+        {wantsVideo(course) && (
+          <LessonVideo
+            curriculumId={curriculumId}
+            ucId={ucId}
+            moduleNumber={moduleNumber}
+            lessonNumber={lessonNumber}
+          />
+        )}
 
         <div className={styles.script}>
           {paragraphs.map((paragraph, index) => (

@@ -1,0 +1,128 @@
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 28px;
+  padding: 18px 22px;
+  border: 1px solid #ede9e1;
+  border-radius: 16px;
+  background: #fff6f2;
+  font-family: 'Figtree', sans-serif;
+}
+
+.bannerGrow {
+  flex: 1;
+}
+
+.bannerTitle,
+.placeholderTitle {
+  margin: 0 0 4px;
+  font-weight: 700;
+  font-size: 15px;
+  color: #000000;
+}
+
+.bannerText {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b6459;
+}
+
+.bannerActions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.track {
+  height: 6px;
+  margin-top: 12px;
+  border-radius: 999px;
+  background: #ede9e1;
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #ff3f00;
+  transition: width 0.4s ease;
+}
+
+.primaryButton {
+  flex-shrink: 0;
+  padding: 10px 20px;
+  border: none;
+  border-radius: 999px;
+  background: #ff3f00;
+  font-family: 'Figtree', sans-serif;
+  font-weight: 700;
+  font-size: 13px;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.primaryButton:hover:not(:disabled) {
+  background: #ff7f11;
+}
+
+.primaryButton:disabled {
+  background: #ede9e1;
+  color: #a39c8a;
+  cursor: default;
+}
+
+.linkButton {
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: 'Figtree', sans-serif;
+  font-weight: 600;
+  font-size: 13px;
+  color: #000000;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.player {
+  margin: 8px 0 28px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #000000;
+}
+
+.video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000000;
+}
+
+.placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 28px;
+  padding: 36px 24px;
+  border: 1px dashed #d6d0c4;
+  border-radius: 16px;
+  background: #fdfbf8;
+  text-align: center;
+  font-family: 'Figtree', sans-serif;
+}
+
+.placeholder .primaryButton {
+  margin-top: 8px;
+}
+
+@media (max-width: 640px) {
+  .banner {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

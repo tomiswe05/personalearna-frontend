@@ -260,3 +260,49 @@
     font-size: 13px;
   }
 }
+
+.sectionTitle {
+  margin: 8px 0 14px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b6459;
+}
+
+.cardWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.cardWrap .card {
+  width: 100%;
+}
+
+.removeLink {
+  align-self: center;
+  padding: 2px 6px;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: #6b6459;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.removeLink:hover {
+  color: #c62828;
+}
+
+.errorText {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: #c62828;
+}
+
+.grid + .sectionTitle {
+  margin-top: 32px;
+}
