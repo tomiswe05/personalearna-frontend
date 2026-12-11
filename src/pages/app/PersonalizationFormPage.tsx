@@ -282,7 +282,13 @@ export function PersonalizationFormPage() {
             {error ?? (step < 3 ? 'Select an option to continue' : 'Optional — you can leave this blank')}
           </p>
           <div className={styles.navButtons}>
-            <button type="button" className={styles.navArrow} onClick={goBack} disabled={step === 0}>
+            <button
+              type="button"
+              className={styles.navArrow}
+              onClick={goBack}
+              disabled={step === 0}
+              aria-label="Previous step"
+            >
               <ArrowLeftIcon />
             </button>
             {step < TOTAL_STEPS - 1 ? (
@@ -291,6 +297,7 @@ export function PersonalizationFormPage() {
                 className={`${styles.navArrow} ${styles.navArrowPrimary}`}
                 onClick={goNext}
                 disabled={!canGoNext}
+                aria-label="Next step"
               >
                 <ArrowRightIcon />
               </button>

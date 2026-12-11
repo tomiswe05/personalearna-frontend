@@ -78,7 +78,22 @@ If you are developing a production application, we recommend enabling type-aware
 
 See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
 
-Just checking if I can push to this repo.
-Thanks for all you do Tomisin!
 
-Not sure that got committed, so trying again with this addition to my own branch.
+## End-to-end tests (UAT)
+
+`e2e/` holds a Playwright suite that walks through the UAT scenarios (see
+`personalearn-server/docs/UAT.md`) in a real browser against a real server.
+
+```bash
+npm install
+npx playwright install chromium        # once
+PYTHON=~/.venvs/personalearn-server/bin/python3 npm run e2e
+```
+
+- Starts `personalearn-server` (from `SERVER_DIR`, default `../personalearn-server`) on port
+  8001 with stand-in providers and the throwaway database `personalearn_e2e` (dropped at
+  the start of every run), and Vite on port 5174.
+- Reads verification codes and reset links from the server's console output
+  (`e2e/.artifacts/server.log`).
+- `npm run e2e:report` opens the last HTML report; failures keep a trace and screenshot in
+  `test-results/`.
