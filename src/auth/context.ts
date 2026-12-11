@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { AuthResponse, User, UserRole } from '../types/user';
+import type { ActiveChild } from './childMode';
 
 export type AuthStatus = 'loading' | 'signedIn' | 'signedOut';
 
@@ -9,6 +10,10 @@ export interface AuthContextValue {
   // Store the tokens from login / verify-email and mark the user signed in.
   signIn: (auth: AuthResponse) => void;
   signOut: () => Promise<void>;
+  // Parents: "Learn as {child}". While set, the library and courses are the child's.
+  activeChild: ActiveChild | null;
+  enterChildMode: (child: ActiveChild) => void;
+  exitChildMode: () => void;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

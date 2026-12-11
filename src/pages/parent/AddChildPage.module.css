@@ -179,3 +179,9 @@
     font-size: 22px;
   }
 }
+
+.error {
+  margin: 0;
+  font-size: 13px;
+  color: #c0392b;
+}

@@ -65,3 +65,39 @@
     display: none;
   }
 }
+
+.childBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 32px;
+  background: #fff4ec;
+  border-bottom: 1px solid #ffd9c2;
+  font-family: 'Figtree', sans-serif;
+  font-size: 13px;
+  color: #3d3a33;
+}
+
+.childExit {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border: 1px solid #ffb48f;
+  border-radius: 999px;
+  background: #ffffff;
+  font-family: 'Figtree', sans-serif;
+  font-weight: 600;
+  font-size: 12px;
+  color: #c2410c;
+  cursor: pointer;
+}
+
+.childExit:hover {
+  background: #fffaf6;
+}
+
+@media (max-width: 480px) {
+  .childBanner {
+    padding: 10px 20px;
+  }
+}

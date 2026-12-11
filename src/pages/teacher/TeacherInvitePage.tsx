@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
+import { useAuth } from '../../auth/context';
+import { AppHeader } from '../../components/AppHeader';
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon } from '../../components/icons';
 import styles from './TeacherInvitePage.module.css';
-
-// Placeholder — real value comes from GET /users/me once API integration begins.
-const MOCK_CLASS_CODE = 'BIOCLASS';
 
 const HOW_IT_WORKS_STEPS = [
   {
@@ -25,10 +24,12 @@ export function TeacherInvitePage() {
   const navigate = useNavigate();
   const [copied, setCopied] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
+  // Every teacher gets a class code at signup (from GET /users/me).
+  const classCode = useAuth().user?.classCode ?? '—';
 
   async function handleCopy() {
     try {
-      await navigator.clipboard.writeText(MOCK_CLASS_CODE);
+      await navigator.clipboard.writeText(classCode);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -43,9 +44,7 @@ export function TeacherInvitePage() {
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <span className={styles.brand}>PersonaLearn</span>
-      </header>
+      <AppHeader />
 
       <div className={styles.backRow}>
         <button type="button" className={styles.backLink} onClick={() => navigate('/teacher')}>
@@ -61,7 +60,7 @@ export function TeacherInvitePage() {
         </p>
 
         <div className={styles.codeCard}>
-          <span className={styles.codeText}>{MOCK_CLASS_CODE}</span>
+          <span className={styles.codeText}>{classCode}</span>
           <button type="button" className={styles.copyButton} onClick={handleCopy}>
             {copied ? (
               <>

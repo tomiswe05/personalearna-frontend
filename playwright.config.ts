@@ -1,19 +1,19 @@
 import { defineConfig, devices } from '@playwright/test';
 import path from 'node:path';
+import { SERVER_LOG } from './e2e/paths';
 
 /**
  * End-to-end UAT suite: drives the real frontend against a real personalearn-server.
  *
  * The server runs from SERVER_DIR (default ../personalearn-server) with its own .env,
  * but on a separate database (personalearn_e2e, dropped before each run) and with the
- * stand-in providers. Its console output goes to e2e/.artifacts/server.log, where the
+ * stand-in providers. Its console output goes to $TMPDIR/personalearn-e2e/server.log, where the
  * tests read verification codes and reset links from the console email backend.
  */
 const SERVER_DIR = path.resolve(process.env.SERVER_DIR ?? '../personalearn-server');
 const PYTHON = process.env.PYTHON ?? 'python3';
 const API_PORT = Number(process.env.E2E_API_PORT ?? 8001);
 const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 5174);
-export const SERVER_LOG = path.resolve('e2e/.artifacts/server.log');
 
 const serverEnv = [
   'APP_ENV=development',

@@ -1,29 +1,15 @@
-import { useLocation, useNavigate, useParams } from 'react-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useParams } from 'react-router';
+import { errorMessage } from '../../api/client';
+import { parentApi, queryKeys } from '../../api/endpoints';
+import { useAuth } from '../../auth/context';
+import { AppHeader } from '../../components/AppHeader';
+import { PageError, PageLoading } from '../../components/PageState';
 import { ArrowLeftIcon, CheckIcon } from '../../components/icons';
 import type { AssignedItemDetail } from '../../types/classes';
 import styles from './ChildDetailPage.module.css';
 
 type CompletionStatus = 'done' | 'inProgress' | 'notStarted';
-
-// Placeholder — real data comes from a "this child's assigned material"
-// endpoint once one exists. Deliberately has no learning style/pace/avatar
-// fields, same as the Teacher's Student Detail view.
-const MOCK_ASSIGNED_ITEMS: AssignedItemDetail[] = [
-  {
-    curriculumId: '1',
-    title: 'Fun with Fractions',
-    courseTitle: 'Fun with Fractions — Visual Edition',
-    overallProgress: 100,
-    isCompleted: true,
-    enrolledAt: '2026-08-18T10:00:00.000Z',
-  },
-  {
-    curriculumId: '2',
-    title: 'The Solar System',
-    overallProgress: 0,
-    isCompleted: false,
-  },
-];
 
 function getStatus(item: AssignedItemDetail): CompletionStatus {
   if (item.isCompleted) return 'done';
@@ -51,18 +37,63 @@ const STATUS_FILL_CLASS: Record<CompletionStatus, string> = {
 
 export function ChildDetailPage() {
   const navigate = useNavigate();
-  const { id } = useParams<{ id: string }>();
-  const location = useLocation();
-  const state = location.state as { childName?: string } | null;
-  const childName = state?.childName ?? 'Your Child';
+  const { id = '' } = useParams<{ id: string }>();
+  const queryClient = useQueryClient();
+  const { enterChildMode } = useAuth();
+  const childQuery = useQuery({ queryKey: queryKeys.child(id), queryFn: () => parentApi.child(id) });
+  const itemsQuery = useQuery({
+    queryKey: queryKeys.childCurricula(id),
+    queryFn: () => parentApi.childCurricula(id),
+  });
+  const removeChild = useMutation({
+    mutationFn: () => parentApi.removeChild(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.children });
+      navigate('/parent', { replace: true });
+    },
+  });
 
-  const assignedItems = MOCK_ASSIGNED_ITEMS;
+  if (childQuery.isPending || itemsQuery.isPending) {
+    return (
+      <div className={styles.page}>
+        <AppHeader />
+        <PageLoading />
+      </div>
+    );
+  }
+  if (childQuery.isError || itemsQuery.isError) {
+    return (
+      <div className={styles.page}>
+        <AppHeader />
+        <PageError
+          message={errorMessage(childQuery.error ?? itemsQuery.error)}
+          action={
+            <button type="button" className={styles.emptyButton} onClick={() => navigate('/parent')}>
+              Back to Your Children
+            </button>
+          }
+        />
+      </div>
+    );
+  }
+
+  const child = childQuery.data;
+  const childName = child.name;
+  const assignedItems = itemsQuery.data;
+
+  function learnAs(curriculumId?: string) {
+    enterChildMode({ childId: child.childId, name: child.name });
+    navigate(curriculumId ? `/curriculum/${curriculumId}` : '/uploads');
+  }
+
+  function handleDelete() {
+    const warning = `Delete ${childName}'s profile? Their courses and quiz history will be deleted too. Your uploads stay.`;
+    if (window.confirm(warning)) removeChild.mutate();
+  }
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <span className={styles.brand}>PersonaLearn</span>
-      </header>
+      <AppHeader />
 
       <div className={styles.backRow}>
         <button type="button" className={styles.backLink} onClick={() => navigate('/parent')}>
@@ -74,13 +105,18 @@ export function ChildDetailPage() {
       <div className={styles.content}>
         <div className={styles.titleRow}>
           <h1 className={styles.title}>{childName}</h1>
-          <button
-            type="button"
-            className={styles.uploadButton}
-            onClick={() => navigate(`/parent/children/${id}/upload`, { state: { childName } })}
-          >
-            Upload Material
-          </button>
+          <div className={styles.titleActions}>
+            <button type="button" className={styles.secondaryButton} onClick={() => learnAs()}>
+              Learn as {childName}
+            </button>
+            <button
+              type="button"
+              className={styles.uploadButton}
+              onClick={() => navigate(`/parent/children/${id}/upload`, { state: { childName } })}
+            >
+              Upload Material
+            </button>
+          </div>
         </div>
 
         {assignedItems.length === 0 ? (
@@ -103,7 +139,13 @@ export function ChildDetailPage() {
               const status = getStatus(item);
 
               return (
-                <div key={item.curriculumId} className={styles.itemCard}>
+                <button
+                  key={item.curriculumId}
+                  type="button"
+                  className={styles.itemCard}
+                  onClick={() => learnAs(item.curriculumId)}
+                  aria-label={`Open ${item.title} as ${childName}`}
+                >
                   <div className={styles.itemHead}>
                     <div className={styles.itemHeadText}>
                       <p className={styles.itemTitle}>{item.title}</p>
@@ -123,12 +165,26 @@ export function ChildDetailPage() {
                       style={{ width: `${item.overallProgress}%` }}
                     />
                   </div>
-                  <p className={styles.itemMeta}>{item.overallProgress}% complete</p>
-                </div>
+                  <p className={styles.itemMeta}>
+                    {item.generationStatus ? `${item.overallProgress}% complete` : 'Not personalized yet'}
+                  </p>
+                </button>
               );
             })}
           </div>
         )}
+
+        <div className={styles.dangerZone}>
+          <button
+            type="button"
+            className={styles.deleteButton}
+            onClick={handleDelete}
+            disabled={removeChild.isPending}
+          >
+            {removeChild.isPending ? 'Deleting…' : `Delete ${childName}'s profile`}
+          </button>
+          {removeChild.isError && <p className={styles.error}>{errorMessage(removeChild.error)}</p>}
+        </div>
       </div>
     </div>
   );

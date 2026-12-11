@@ -1,8 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { SERVER_LOG } from './paths';
 
-export const SERVER_LOG = path.resolve('e2e/.artifacts/server.log');
 export const API_URL = `http://localhost:${process.env.E2E_API_PORT ?? 8001}`;
 const SERVER_DIR = path.resolve(process.env.SERVER_DIR ?? '../personalearn-server');
 export const FIXTURES = {

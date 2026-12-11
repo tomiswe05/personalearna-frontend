@@ -1,5 +1,9 @@
 import { useState, type FormEvent } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
+import { errorMessage } from '../../api/client';
+import { parentApi, queryKeys } from '../../api/endpoints';
+import { AppHeader } from '../../components/AppHeader';
 import { ArrowLeftIcon, CheckIcon } from '../../components/icons';
 import styles from './AddChildPage.module.css';
 
@@ -9,18 +13,24 @@ export function AddChildPage() {
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [avatarColor, setAvatarColor] = useState(AVATAR_COLORS[0]);
+  const queryClient = useQueryClient();
+  const addChild = useMutation({
+    mutationFn: () => parentApi.addChild({ name: name.trim(), avatarColor }),
+    onSuccess: (child) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.children });
+      navigate(`/parent/children/${child.childId}`);
+    },
+  });
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    // TODO: wire up a real "create child profile" endpoint once one exists
-    navigate('/parent');
+    if (!name.trim()) return;
+    addChild.mutate();
   }
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <span className={styles.brand}>PersonaLearn</span>
-      </header>
+      <AppHeader />
 
       <div className={styles.backRow}>
         <button type="button" className={styles.backLink} onClick={() => navigate('/parent')}>
@@ -50,6 +60,7 @@ export function AddChildPage() {
               placeholder="Maya"
               value={name}
               onChange={(event) => setName(event.target.value)}
+              maxLength={60}
               required
             />
           </div>
@@ -73,8 +84,10 @@ export function AddChildPage() {
             </div>
           </div>
 
-          <button type="submit" className={styles.submit}>
-            Add Child
+          {addChild.isError && <p className={styles.error}>{errorMessage(addChild.error)}</p>}
+
+          <button type="submit" className={styles.submit} disabled={addChild.isPending}>
+            {addChild.isPending ? 'Adding…' : 'Add Child'}
           </button>
         </form>
       </div>

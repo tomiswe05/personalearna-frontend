@@ -1,15 +1,12 @@
+import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
+import { errorMessage } from '../../api/client';
+import { queryKeys, teacherApi } from '../../api/endpoints';
+import { AppHeader } from '../../components/AppHeader';
+import { PageError, PageLoading } from '../../components/PageState';
 import { UsersIcon, FileIcon } from '../../components/icons';
 import type { TeacherStudentSummary } from '../../types/classes';
 import styles from './TeacherDashboardPage.module.css';
-
-// Placeholder roster — real data comes from GET /curriculum/teacher/students
-// once API integration begins. Set this to [] to preview the empty state.
-const MOCK_ROSTER: TeacherStudentSummary[] = [
-  { studentId: '1', name: 'Ava Thompson', totalAssigned: 4, completedCount: 4 },
-  { studentId: '2', name: 'Liam Carter', totalAssigned: 5, completedCount: 2 },
-  { studentId: '3', name: 'Noah Bennett', totalAssigned: 3, completedCount: 0 },
-];
 
 type CompletionStatus = 'done' | 'inProgress' | 'notStarted';
 
@@ -119,7 +116,21 @@ function CompletionChart({ roster }: { roster: TeacherStudentSummary[] }) {
 
 export function TeacherDashboardPage() {
   const navigate = useNavigate();
-  const roster = MOCK_ROSTER;
+  const rosterQuery = useQuery({ queryKey: queryKeys.roster, queryFn: teacherApi.students });
+
+  if (rosterQuery.isPending || rosterQuery.isError) {
+    return (
+      <div className={styles.page}>
+        <AppHeader />
+        {rosterQuery.isPending ? (
+          <PageLoading label="Loading your class…" />
+        ) : (
+          <PageError message={errorMessage(rosterQuery.error)} onRetry={() => void rosterQuery.refetch()} />
+        )}
+      </div>
+    );
+  }
+  const roster = rosterQuery.data;
 
   const totalAssignedSum = roster.reduce((sum, student) => sum + student.totalAssigned, 0);
   const totalCompletedSum = roster.reduce((sum, student) => sum + student.completedCount, 0);
@@ -127,9 +138,7 @@ export function TeacherDashboardPage() {
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <span className={styles.brand}>PersonaLearn</span>
-      </header>
+      <AppHeader />
 
       <div className={styles.content}>
         <div className={styles.titleRow}>
@@ -197,9 +206,7 @@ export function TeacherDashboardPage() {
               <StudentCard
                 key={student.studentId}
                 student={student}
-                onClick={() =>
-                  navigate(`/teacher/students/${student.studentId}`, { state: { studentName: student.name } })
-                }
+                onClick={() => navigate(`/teacher/students/${student.studentId}`)}
               />
             ))}
           </div>

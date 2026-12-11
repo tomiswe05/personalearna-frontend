@@ -1,5 +1,6 @@
 import axios, { AxiosError, type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios';
 import type { AuthResponse } from '../types/user';
+import { childMode } from '../auth/childMode';
 
 // The server's address. Set VITE_API_URL in .env.local to change it.
 export const API_URL = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:8000';
@@ -60,8 +61,17 @@ api.interceptors.request.use((config) => {
   if (current && !config.headers.Authorization) {
     config.headers.Authorization = `Bearer ${current.accessToken}`;
   }
+  // Child mode: learning and library requests act for the chosen child.
+  const child = childMode.get();
+  if (child && CHILD_MODE_PATH.test(config.url ?? '')) {
+    config.params = { ...config.params, childId: child.childId };
+  }
   return config;
 });
+
+// Paths that understand ?childId= (the library and personalizing). Course-id
+// routes don't need it: the server checks the parent owns the child's course.
+const CHILD_MODE_PATH = /^\/curriculum(\/(?!create$|teacher\/)[^/]+(\/(file|pdf|enroll|user-curriculum))?)?$/;
 
 let refreshing: Promise<string | null> | null = null;
 

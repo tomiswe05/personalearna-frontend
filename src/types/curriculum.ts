@@ -33,6 +33,8 @@ export interface Curriculum {
   // Set when a linked Teacher assigned this material instead of the
   // Student uploading it themselves — drives the "Assigned by" tag on Uploads.
   assignedByTeacherName?: string | null;
+  // False for material someone else (e.g. a teacher) shared with you: you can't delete it.
+  isOwner: boolean;
 }
 
 export interface FileLink {

@@ -13,6 +13,13 @@ import type {
   QuizPosition,
   UserCurriculum,
 } from '../types/curriculum';
+import type {
+  AssignedItemDetail,
+  ChildProfile,
+  ClassInfo,
+  StudentDetail,
+  TeacherStudentSummary,
+} from '../types/classes';
 
 // ── Auth ────────────────────────────────────────────────────────────
 
@@ -50,7 +57,13 @@ export const curriculumApi = {
   get: (id: string) => api.get<Curriculum>(`/curriculum/${id}`).then((r) => r.data),
 
   create: (
-    body: { title: string; description: string; file: File },
+    body: {
+      title: string;
+      description: string;
+      file: File;
+      assignedTo?: string[]; // teachers: student ids in their class
+      childId?: string; // parents: upload for this child
+    },
     onProgress?: (percent: number) => void,
     signal?: AbortSignal,
   ) => {
@@ -58,6 +71,8 @@ export const curriculumApi = {
     form.append('title', body.title);
     form.append('description', body.description);
     form.append('file', body.file);
+    for (const studentId of body.assignedTo ?? []) form.append('assignedTo', studentId);
+    if (body.childId) form.append('childId', body.childId);
     return api
       .post<Curriculum>('/curriculum/create', form, {
         signal,
@@ -72,6 +87,52 @@ export const curriculumApi = {
   remove: (id: string) => api.delete(`/curriculum/${id}`),
 
   fileLink: (id: string) => api.get<FileLink>(`/curriculum/${id}/file`).then((r) => r.data),
+
+  assign: (id: string, studentIds: string[]) =>
+    api.post<Curriculum>(`/curriculum/${id}/assign`, { studentIds }).then((r) => r.data),
+};
+
+// ── Classes (students) and Teacher dashboard ────────────────────────
+
+export const classesApi = {
+  lookup: (code: string) =>
+    api.get<ClassInfo>('/classes/lookup', { params: { code } }).then((r) => r.data),
+
+  join: (classCode: string) =>
+    api.post<ClassInfo>('/users/join-class', { classCode }).then((r) => r.data),
+
+  mine: () => api.get<ClassInfo[]>('/users/classes').then((r) => r.data),
+
+  leave: (teacherId: string) => api.delete(`/users/classes/${teacherId}`),
+};
+
+export const teacherApi = {
+  students: () =>
+    api.get<TeacherStudentSummary[]>('/curriculum/teacher/students').then((r) => r.data),
+
+  student: (studentId: string) =>
+    api.get<StudentDetail>(`/curriculum/teacher/students/${studentId}`).then((r) => r.data),
+
+  removeStudent: (studentId: string) => api.delete(`/curriculum/teacher/students/${studentId}`),
+};
+
+// ── Parent: child profiles ──────────────────────────────────────────
+
+export const parentApi = {
+  children: () => api.get<ChildProfile[]>('/parent/children').then((r) => r.data),
+
+  child: (id: string) => api.get<ChildProfile>(`/parent/children/${id}`).then((r) => r.data),
+
+  addChild: (body: { name: string; avatarColor: string }) =>
+    api.post<ChildProfile>('/parent/children', body).then((r) => r.data),
+
+  updateChild: (id: string, body: { name?: string; avatarColor?: string }) =>
+    api.patch<ChildProfile>(`/parent/children/${id}`, body).then((r) => r.data),
+
+  removeChild: (id: string) => api.delete(`/parent/children/${id}`),
+
+  childCurricula: (id: string) =>
+    api.get<AssignedItemDetail[]>(`/parent/children/${id}/curricula`).then((r) => r.data),
 };
 
 // ── Learning ────────────────────────────────────────────────────────
@@ -113,4 +174,10 @@ export const queryKeys = {
   course: (curriculumId: string) => ['course', curriculumId] as const,
   lesson: (ucId: string, m: number, l: number) => ['lesson', ucId, m, l] as const,
   progress: (ucId: string) => ['progress', ucId] as const,
+  myClasses: ['classes'] as const,
+  roster: ['teacher', 'students'] as const,
+  student: (id: string) => ['teacher', 'students', id] as const,
+  children: ['children'] as const,
+  child: (id: string) => ['children', id] as const,
+  childCurricula: (id: string) => ['children', id, 'curricula'] as const,
 };

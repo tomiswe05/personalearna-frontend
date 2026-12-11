@@ -1,37 +1,14 @@
-import { useLocation, useNavigate } from 'react-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useParams } from 'react-router';
+import { errorMessage } from '../../api/client';
+import { queryKeys, teacherApi } from '../../api/endpoints';
+import { AppHeader } from '../../components/AppHeader';
+import { PageError, PageLoading } from '../../components/PageState';
 import { ArrowLeftIcon, CheckIcon } from '../../components/icons';
 import type { AssignedItemDetail } from '../../types/classes';
 import styles from './StudentDetailPage.module.css';
 
 type CompletionStatus = 'done' | 'inProgress' | 'notStarted';
-
-// Placeholder — real data comes from GET /curriculum/teacher/students/:id
-// once API integration begins. Deliberately has no learning
-// style/pace/avatar fields — that stays private to the Student.
-const MOCK_ASSIGNED_ITEMS: AssignedItemDetail[] = [
-  {
-    curriculumId: '1',
-    title: 'World History: The Renaissance',
-    courseTitle: 'The Renaissance — Visual Edition',
-    overallProgress: 100,
-    isCompleted: true,
-    enrolledAt: '2026-08-20T10:00:00.000Z',
-  },
-  {
-    curriculumId: '2',
-    title: 'Intro to Chemistry',
-    courseTitle: 'Intro to Chemistry — Reading Edition',
-    overallProgress: 40,
-    isCompleted: false,
-    enrolledAt: '2026-08-25T10:00:00.000Z',
-  },
-  {
-    curriculumId: '3',
-    title: 'Basic Algebra Worksheet',
-    overallProgress: 0,
-    isCompleted: false,
-  },
-];
 
 function getStatus(item: AssignedItemDetail): CompletionStatus {
   if (item.isCompleted) return 'done';
@@ -61,7 +38,7 @@ const STATUS_FILL_CLASS: Record<CompletionStatus, string> = {
   notStarted: 'fillNotStarted',
 };
 
-function formatDate(dateString?: string) {
+function formatDate(dateString?: string | null) {
   if (!dateString) return null;
   return new Date(dateString).toLocaleDateString('en-US', {
     month: 'short',
@@ -72,17 +49,49 @@ function formatDate(dateString?: string) {
 
 export function StudentDetailPage() {
   const navigate = useNavigate();
-  const location = useLocation();
-  const state = location.state as { studentName?: string } | null;
-  const studentName = state?.studentName ?? 'This Student';
+  const { id = '' } = useParams<{ id: string }>();
+  const queryClient = useQueryClient();
+  const detailQuery = useQuery({ queryKey: queryKeys.student(id), queryFn: () => teacherApi.student(id) });
+  const remove = useMutation({
+    mutationFn: () => teacherApi.removeStudent(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.roster });
+      navigate('/teacher', { replace: true });
+    },
+  });
 
-  const assignedItems = MOCK_ASSIGNED_ITEMS;
+  if (detailQuery.isPending || detailQuery.isError) {
+    return (
+      <div className={styles.page}>
+        <AppHeader />
+        {detailQuery.isPending ? (
+          <PageLoading />
+        ) : (
+          <PageError
+            message={errorMessage(detailQuery.error)}
+            action={
+              <button type="button" className={styles.emptyButton} onClick={() => navigate('/teacher')}>
+                Back to Dashboard
+              </button>
+            }
+          />
+        )}
+      </div>
+    );
+  }
+
+  const studentName = detailQuery.data.name;
+  const assignedItems = detailQuery.data.items;
+
+  function handleRemove() {
+    if (window.confirm(`Remove ${studentName} from your class? Your material will be unassigned from them.`)) {
+      remove.mutate();
+    }
+  }
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <span className={styles.brand}>PersonaLearn</span>
-      </header>
+      <AppHeader />
 
       <div className={styles.backRow}>
         <button type="button" className={styles.backLink} onClick={() => navigate('/teacher')}>
@@ -143,13 +152,20 @@ export function StudentDetailPage() {
                       <span className={styles.progressPercent}>{item.overallProgress}%</span>
                     </div>
 
-                    <span className={styles.startedCell}>{enrolledLabel ?? '—'}</span>
+                    <span className={styles.startedCell}>{enrolledLabel ?? 'Not started'}</span>
                   </div>
                 );
               })}
             </div>
           </div>
         )}
+
+        <div className={styles.dangerZone}>
+          <button type="button" className={styles.removeButton} onClick={handleRemove} disabled={remove.isPending}>
+            {remove.isPending ? 'Removing…' : 'Remove from class'}
+          </button>
+          {remove.isError && <p className={styles.error}>{errorMessage(remove.error)}</p>}
+        </div>
       </div>
     </div>
   );

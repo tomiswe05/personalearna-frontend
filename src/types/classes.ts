@@ -1,26 +1,49 @@
+// Mirrors GET /classes/lookup, POST /users/join-class and GET /users/classes
+export interface ClassInfo {
+  teacherId: string;
+  teacherName: string;
+  classCode: string;
+  joinedAt?: string | null;
+}
+
 // Mirrors GET /curriculum/teacher/students
 export interface TeacherStudentSummary {
   studentId: string;
   name: string;
+  joinedAt: string;
   totalAssigned: number;
   completedCount: number;
 }
 
-// Mirrors GET /curriculum/teacher/students/:studentId — deliberately excludes
-// UserCurriculum.preferences/avatarConfig, which stay private to the Student.
+// Mirrors one item of GET /curriculum/teacher/students/:studentId and
+// GET /parent/children/:id/curricula. Deliberately excludes the learner's
+// preferences and avatar choices, which stay private to them.
 export interface AssignedItemDetail {
   curriculumId: string;
   title: string;
-  courseTitle?: string;
+  courseTitle?: string | null;
+  generationStatus?: 'queued' | 'generating' | 'ready' | 'failed' | null;
   overallProgress: number;
   isCompleted: boolean;
-  enrolledAt?: string;
+  enrolledAt?: string | null;
+  lastActivityAt?: string | null;
 }
 
-// A Parent-managed profile — no account of its own (no email/password),
-// per the "managed profile" decision. Not backed by a real endpoint yet.
+// Mirrors GET /curriculum/teacher/students/:studentId
+export interface StudentDetail {
+  studentId: string;
+  name: string;
+  joinedAt: string;
+  items: AssignedItemDetail[];
+}
+
+// A parent-managed profile: no account of its own (no email or password).
+// Mirrors GET /parent/children (with a progress summary).
 export interface ChildProfile {
   childId: string;
   name: string;
   avatarColor: string;
+  createdAt: string;
+  totalAssigned: number;
+  completedCount: number;
 }

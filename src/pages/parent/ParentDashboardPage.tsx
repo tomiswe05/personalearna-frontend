@@ -1,14 +1,11 @@
+import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
+import { errorMessage } from '../../api/client';
+import { parentApi, queryKeys } from '../../api/endpoints';
+import { AppHeader } from '../../components/AppHeader';
+import { PageError, PageLoading } from '../../components/PageState';
 import { PlusIcon, UsersIcon } from '../../components/icons';
-import type { ChildProfile } from '../../types/classes';
 import styles from './ParentDashboardPage.module.css';
-
-// Placeholder — real data comes from a "my children" endpoint once that
-// exists on the backend. Set this to [] to preview the empty state.
-const MOCK_CHILDREN: ChildProfile[] = [
-  { childId: '1', name: 'Maya', avatarColor: '#ff3f00' },
-  { childId: '2', name: 'Theo', avatarColor: '#1f9d68' },
-];
 
 function getInitial(name: string) {
   return name.charAt(0).toUpperCase();
@@ -16,13 +13,11 @@ function getInitial(name: string) {
 
 export function ParentDashboardPage() {
   const navigate = useNavigate();
-  const children = MOCK_CHILDREN;
+  const childrenQuery = useQuery({ queryKey: queryKeys.children, queryFn: parentApi.children });
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <span className={styles.brand}>PersonaLearn</span>
-      </header>
+      <AppHeader />
 
       <div className={styles.content}>
         <div className={styles.titleRow}>
@@ -33,7 +28,11 @@ export function ParentDashboardPage() {
           </button>
         </div>
 
-        {children.length === 0 ? (
+        {childrenQuery.isPending ? (
+          <PageLoading label="Loading your children…" />
+        ) : childrenQuery.isError ? (
+          <PageError message={errorMessage(childrenQuery.error)} onRetry={() => void childrenQuery.refetch()} />
+        ) : childrenQuery.data.length === 0 ? (
           <div className={styles.emptyState}>
             <span className={styles.emptyIcon}>
               <UsersIcon size={24} />
@@ -48,19 +47,22 @@ export function ParentDashboardPage() {
           </div>
         ) : (
           <div className={styles.cardGrid}>
-            {children.map((child) => (
+            {childrenQuery.data.map((child) => (
               <button
                 key={child.childId}
                 type="button"
                 className={styles.card}
-                onClick={() =>
-                  navigate(`/parent/children/${child.childId}`, { state: { childName: child.name } })
-                }
+                onClick={() => navigate(`/parent/children/${child.childId}`)}
               >
                 <span className={styles.avatar} style={{ background: child.avatarColor }}>
                   {getInitial(child.name)}
                 </span>
                 <span className={styles.name}>{child.name}</span>
+                <span className={styles.meta}>
+                  {child.totalAssigned === 0
+                    ? 'Nothing set yet'
+                    : `${child.completedCount} of ${child.totalAssigned} completed`}
+                </span>
               </button>
             ))}
           </div>

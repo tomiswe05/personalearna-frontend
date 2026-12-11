@@ -94,6 +94,6 @@ PYTHON=~/.venvs/personalearn-server/bin/python3 npm run e2e
   8001 with stand-in providers and the throwaway database `personalearn_e2e` (dropped at
   the start of every run), and Vite on port 5174.
 - Reads verification codes and reset links from the server's console output
-  (`e2e/.artifacts/server.log`).
+  (`$TMPDIR/personalearn-e2e/server.log`).
 - `npm run e2e:report` opens the last HTML report; failures keep a trace and screenshot in
   `test-results/`.

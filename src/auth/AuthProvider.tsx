@@ -4,14 +4,18 @@ import { SESSION_EXPIRED_EVENT, tokens } from '../api/client';
 import { authApi } from '../api/endpoints';
 import type { AuthResponse, User } from '../types/user';
 import { AuthContext, type AuthStatus } from './context';
+import { childMode, type ActiveChild } from './childMode';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [user, setUser] = useState<User | null>(null);
   const [status, setStatus] = useState<AuthStatus>(() => (tokens.get() ? 'loading' : 'signedOut'));
+  const [activeChild, setActiveChild] = useState<ActiveChild | null>(() => childMode.get());
 
   const clearSession = useCallback(() => {
     tokens.clear();
+    childMode.clear();
+    setActiveChild(null);
     setUser(null);
     setStatus('signedOut');
     queryClient.clear(); // never show the previous user's data to the next one
@@ -25,6 +29,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .me()
       .then((me) => {
         if (cancelled) return;
+        if (me.role !== 'parent') {
+          childMode.clear();
+          setActiveChild(null);
+        }
         setUser(me);
         setStatus('signedIn');
       })
@@ -55,6 +63,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(
     (auth: AuthResponse) => {
       queryClient.clear();
+      childMode.clear();
+      setActiveChild(null);
       tokens.set(auth);
       setUser(auth.user);
       setStatus('signedIn');
@@ -71,6 +81,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [clearSession]);
 
-  const value = useMemo(() => ({ status, user, signIn, signOut }), [status, user, signIn, signOut]);
+  // Switching between the parent and a child swaps every cached library/course.
+  const enterChildMode = useCallback(
+    (child: ActiveChild) => {
+      childMode.set(child);
+      setActiveChild(child);
+      queryClient.clear();
+    },
+    [queryClient],
+  );
+
+  const exitChildMode = useCallback(() => {
+    childMode.clear();
+    setActiveChild(null);
+    queryClient.clear();
+  }, [queryClient]);
+
+  const value = useMemo(
+    () => ({ status, user, signIn, signOut, activeChild, enterChildMode, exitChildMode }),
+    [status, user, signIn, signOut, activeChild, enterChildMode, exitChildMode],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

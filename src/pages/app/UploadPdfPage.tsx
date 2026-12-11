@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
-import { useQueryClient } from '@tanstack/react-query';
-import { toApiError } from '../../api/client';
-import { curriculumApi, queryKeys } from '../../api/endpoints';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { errorMessage, toApiError } from '../../api/client';
+import { curriculumApi, parentApi, queryKeys, teacherApi } from '../../api/endpoints';
 import { AppHeader } from '../../components/AppHeader';
 import { ArrowLeftIcon, UploadCloudIcon, XIcon, CheckIcon } from '../../components/icons';
 import styles from './UploadPdfPage.module.css';
@@ -19,14 +19,6 @@ const ACCEPTED_EXTENSIONS = ['.pdf', '.docx', '.doc'];
 const ACCEPT_ATTRIBUTE =
   '.pdf,.docx,.doc,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
-// Only used for the teacher variant — placeholder for the Teacher's linked
-// students, same roster as the Dashboard. Real data (and saving who it's
-// assigned to) arrives with the Teacher features in Milestone 3.
-const MOCK_LINKED_STUDENTS = [
-  { studentId: '1', name: 'Ava Thompson' },
-  { studentId: '2', name: 'Liam Carter' },
-  { studentId: '3', name: 'Noah Bennett' },
-];
 
 interface UploadPdfPageProps {
   // 'teacher' adds the "Assign to" step after Title/Description (a Teacher
@@ -53,7 +45,19 @@ export function UploadPdfPage({ variant = 'student' }: UploadPdfPageProps) {
   const abortRef = useRef<AbortController | null>(null);
   const { id: childId } = useParams<{ id: string }>();
   const location = useLocation();
-  const childName = (location.state as { childName?: string } | null)?.childName ?? 'your child';
+  const childQuery = useQuery({
+    queryKey: queryKeys.child(childId ?? ''),
+    queryFn: () => parentApi.child(childId!),
+    enabled: variant === 'parent' && Boolean(childId),
+  });
+  const childName =
+    childQuery.data?.name ?? (location.state as { childName?: string } | null)?.childName ?? 'your child';
+  const rosterQuery = useQuery({
+    queryKey: queryKeys.roster,
+    queryFn: teacherApi.students,
+    enabled: variant === 'teacher',
+  });
+  const roster = rosterQuery.data ?? [];
 
   const backTarget =
     variant === 'teacher' ? '/teacher' : variant === 'parent' ? `/parent/children/${childId}` : '/uploads';
@@ -68,9 +72,11 @@ export function UploadPdfPage({ variant = 'student' }: UploadPdfPageProps) {
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [selectedStudentIds, setSelectedStudentIds] = useState<Set<string>>(
-    () => new Set(MOCK_LINKED_STUDENTS.map((student) => student.studentId)),
-  );
+  // Everyone in the class is ticked by default; we track who was unticked.
+  const [unselectedStudentIds, setUnselectedStudentIds] = useState<Set<string>>(() => new Set());
+  const selectedStudentIds = roster
+    .map((student) => student.studentId)
+    .filter((studentId) => !unselectedStudentIds.has(studentId));
 
   // Leaving the page mid-upload cancels it.
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -122,7 +128,7 @@ export function UploadPdfPage({ variant = 'student' }: UploadPdfPageProps) {
   }
 
   function toggleStudent(studentId: string) {
-    setSelectedStudentIds((prev) => {
+    setUnselectedStudentIds((prev) => {
       const next = new Set(prev);
       if (next.has(studentId)) next.delete(studentId);
       else next.add(studentId);
@@ -140,15 +146,24 @@ export function UploadPdfPage({ variant = 'student' }: UploadPdfPageProps) {
 
     try {
       const created = await curriculumApi.create(
-        { title: title.trim(), description: description.trim(), file },
+        {
+          title: title.trim(),
+          description: description.trim(),
+          file,
+          assignedTo: variant === 'teacher' ? selectedStudentIds : undefined,
+          childId: variant === 'parent' ? childId : undefined,
+        },
         setProgress,
         controller.signal,
       );
       abortRef.current = null;
       queryClient.setQueryData(queryKeys.upload(created._id), created);
       await queryClient.invalidateQueries({ queryKey: queryKeys.uploads });
-      // Teacher and Parent uploads go back to their dashboards; assigning to
-      // students / children is saved once Milestone 3 adds those endpoints.
+      if (variant === 'teacher') await queryClient.invalidateQueries({ queryKey: queryKeys.roster });
+      if (variant === 'parent' && childId) {
+        await queryClient.invalidateQueries({ queryKey: queryKeys.child(childId) });
+        await queryClient.invalidateQueries({ queryKey: queryKeys.children });
+      }
       navigate(variant === 'student' ? `/curriculum/${created._id}` : backTarget);
     } catch (err) {
       abortRef.current = null;
@@ -303,22 +318,39 @@ export function UploadPdfPage({ variant = 'student' }: UploadPdfPageProps) {
               <form className={styles.form} onSubmit={handleAssignSubmit}>
                 <div className={styles.field}>
                   <span className={styles.label}>Assign to</span>
-                  <div className={styles.studentList}>
-                    {MOCK_LINKED_STUDENTS.map((student) => (
-                      <label key={student.studentId} className={styles.studentRow}>
-                        <input
-                          type="checkbox"
-                          checked={selectedStudentIds.has(student.studentId)}
-                          onChange={() => toggleStudent(student.studentId)}
-                        />
-                        {student.name}
-                      </label>
-                    ))}
-                  </div>
+                  {rosterQuery.isPending ? (
+                    <p className={styles.hint}>Loading your class…</p>
+                  ) : rosterQuery.isError ? (
+                    <p className={styles.fileError}>{errorMessage(rosterQuery.error)}</p>
+                  ) : roster.length === 0 ? (
+                    <p className={styles.hint}>
+                      No students have joined yet. Share your class code from Invite Students; you can
+                      still upload now.
+                    </p>
+                  ) : (
+                    <div className={styles.studentList}>
+                      {roster.map((student) => (
+                        <label key={student.studentId} className={styles.studentRow}>
+                          <input
+                            type="checkbox"
+                            checked={!unselectedStudentIds.has(student.studentId)}
+                            onChange={() => toggleStudent(student.studentId)}
+                          />
+                          {student.name}
+                        </label>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                <button type="submit" className={styles.submit} disabled={selectedStudentIds.size === 0}>
-                  Assign & Create Curriculum
+                {submitError && <p className={styles.fileError}>{submitError}</p>}
+
+                <button
+                  type="submit"
+                  className={styles.submit}
+                  disabled={rosterQuery.isPending || (roster.length > 0 && selectedStudentIds.length === 0)}
+                >
+                  {roster.length === 0 ? 'Create Curriculum' : 'Assign & Create Curriculum'}
                 </button>
               </form>
             )}

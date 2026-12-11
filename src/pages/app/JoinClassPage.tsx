@@ -1,41 +1,64 @@
 import { useState, type FormEvent } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
+import { toApiError } from '../../api/client';
+import { classesApi, queryKeys } from '../../api/endpoints';
+import { AppHeader } from '../../components/AppHeader';
+import type { ClassInfo } from '../../types/classes';
 import { ArrowLeftIcon, CheckIcon } from '../../components/icons';
 import styles from './JoinClassPage.module.css';
-
-// Simulates validating a class code against the backend — no
-// Teacher<->Student relationship endpoint exists yet.
-const MOCK_VALID_CODES: Record<string, { teacherName: string }> = {
-  MRJONES1: { teacherName: 'Mr. Jones' },
-  BIOCLASS: { teacherName: 'Ms. Adewale' },
-};
 
 export function JoinClassPage() {
   const navigate = useNavigate();
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [joinedTeacher, setJoinedTeacher] = useState<string | null>(null);
+  // Step 1 looks the code up and shows whose class it is; step 2 joins.
+  const [found, setFound] = useState<ClassInfo | null>(null);
+  const queryClient = useQueryClient();
+
+  const lookup = useMutation({
+    mutationFn: (value: string) => classesApi.lookup(value),
+    onSuccess: (info) => setFound(info),
+    onError: (err) => {
+      const apiError = toApiError(err);
+      setError(
+        apiError.code === 'CLASS_NOT_FOUND'
+          ? "That code doesn't match a class. Double-check it and try again."
+          : apiError.message,
+      );
+    },
+  });
+
+  const join = useMutation({
+    mutationFn: (classCode: string) => classesApi.join(classCode),
+    onSuccess: (info) => {
+      setJoinedTeacher(info.teacherName);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.myClasses });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.uploads });
+    },
+    onError: (err) => {
+      const apiError = toApiError(err);
+      if (apiError.code === 'ALREADY_JOINED' && found) {
+        setJoinedTeacher(found.teacherName);
+        return;
+      }
+      setError(apiError.message);
+    },
+  });
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
-    const match = MOCK_VALID_CODES[code.trim().toUpperCase()];
-    if (!match) {
-      setError("That code doesn't match a class. Double-check it and try again.");
-      return;
-    }
-
+    const value = code.replace(/\s+/g, '').toUpperCase();
+    if (!value) return;
     setError(null);
-    setJoinedTeacher(match.teacherName);
-    // TODO: wire up POST /users/join-class (or similar) once that
-    // Teacher<->Student relationship endpoint exists on the backend.
+    if (found && found.classCode === value) join.mutate(value);
+    else lookup.mutate(value);
   }
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <span className={styles.brand}>PersonaLearn</span>
-      </header>
+      <AppHeader />
 
       <div className={styles.backRow}>
         <button type="button" className={styles.backLink} onClick={() => navigate('/uploads')}>
@@ -74,21 +97,33 @@ export function JoinClassPage() {
                 <input
                   id="classCode"
                   className={styles.input}
-                  placeholder="e.g. BIOCLASS"
+                  placeholder="e.g. K7QPM2XD"
                   value={code}
                   onChange={(event) => {
                     setCode(event.target.value);
                     setError(null);
+                    setFound(null);
                   }}
                   autoCapitalize="characters"
                   required
                 />
               </div>
 
+              {found && !error && (
+                <p className={styles.found}>
+                  This is <strong>{found.teacherName}</strong>'s class.
+                </p>
+              )}
               {error && <p className={styles.error}>{error}</p>}
 
-              <button type="submit" className={styles.submit}>
-                Join Class
+              <button type="submit" className={styles.submit} disabled={lookup.isPending || join.isPending}>
+                {lookup.isPending
+                  ? 'Checking…'
+                  : join.isPending
+                    ? 'Joining…'
+                    : found
+                      ? `Join ${found.teacherName}'s class`
+                      : 'Find Class'}
               </button>
             </form>
           </>

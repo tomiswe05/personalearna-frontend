@@ -255,3 +255,31 @@
     font-size: 22px;
   }
 }
+
+.dangerZone {
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px solid #ede9e1;
+}
+
+.removeButton {
+  padding: 10px 16px;
+  border: 1px solid #f3c4bd;
+  border-radius: 999px;
+  background: none;
+  font-family: 'Figtree', sans-serif;
+  font-weight: 600;
+  font-size: 13px;
+  color: #b42318;
+  cursor: pointer;
+}
+
+.removeButton:hover {
+  background: #fff5f4;
+}
+
+.error {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: #b42318;
+}
