@@ -275,6 +275,74 @@
   color: #6b6459;
 }
 
+/* ── Course status (building / failed) ─────────────────────────────── */
+
+.statusCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 48px 24px;
+  border: 1px solid #ede9e1;
+  border-radius: 16px;
+  text-align: center;
+}
+
+.statusTitle {
+  margin: 8px 0 0;
+  font-family: 'Figtree', sans-serif;
+  font-weight: 700;
+  font-size: 22px;
+  color: #000000;
+}
+
+.statusText {
+  margin: 0;
+  max-width: 460px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #6b6459;
+}
+
+.statusActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.statusActions .viewPdfButton {
+  margin-bottom: 0;
+}
+
+.errorText {
+  margin: -20px 0 24px;
+  font-size: 13px;
+  color: #ff3f00;
+}
+
+.statusCard .errorText {
+  margin: 0;
+}
+
+.warning {
+  margin: 0 0 24px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #fdfbf8;
+  border: 1px solid #ede9e1;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b6459;
+}
+
+.personalizeButton:disabled {
+  background: #ede9e1;
+  color: #a39c8a;
+  cursor: not-allowed;
+}
+
 @media (max-width: 480px) {
   .header {
     padding: 16px 20px;

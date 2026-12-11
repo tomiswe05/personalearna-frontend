@@ -1,44 +1,18 @@
-import { useLocation, useNavigate, useParams } from 'react-router';
-import type { Curriculum } from '../../types/curriculum';
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { errorMessage, toApiError } from '../../api/client';
+import { curriculumApi, learningApi, queryKeys } from '../../api/endpoints';
+import type { Curriculum, UserCurriculum } from '../../types/curriculum';
+import { AppHeader } from '../../components/AppHeader';
+import { PageError, PageLoading, Spinner } from '../../components/PageState';
 import { ArrowLeftIcon, FileIcon } from '../../components/icons';
-import { PersonalizedOverview, type PersonalizedOverviewData } from './PersonalizedOverview';
+import { PersonalizedOverview } from './PersonalizedOverview';
+import { overviewFromCourse } from './overviewFromCourse';
 import styles from './CurriculumDetailPage.module.css';
 
-// Placeholder content for the "already personalized" state — there's no
-// GET endpoint yet that returns a real UserCurriculum's overview, so this
-// stands in for it. Which state actually renders is now driven by the
-// `hasLesson` flag passed from UploadsPage's status badge, not this data
-// existing or not.
-const MOCK_PERSONALIZATION_DATA: PersonalizedOverviewData = {
-  courseTitle: 'Intro to Biology — Visual Edition',
-  summary:
-    'A foundational walkthrough of cell structure, genetics, and ecosystems, rewritten to fit a visual, moderate-paced learning style.',
-  learningObjectives: [
-    'Identify the main structures of a cell and explain their functions',
-    'Describe how traits are passed from parents to offspring',
-    'Explain how energy flows through an ecosystem',
-  ],
-  keyTakeaways: [
-    'Cells are the basic unit of life, and their structure determines their function.',
-    'Genetic information is encoded in DNA and passed down through generations.',
-    'Ecosystems rely on interconnected energy and nutrient cycles.',
-  ],
-  sourceType: 'Textbook Chapter',
-  estimatedTotalDuration: '15 minutes',
-  totalModules: 1,
-  overallProgress: 35,
-  modules: [
-    {
-      moduleNumber: 1,
-      moduleTitle: 'Cells, Genetics & Ecosystems',
-      lessons: [
-        { lessonNumber: 1, lessonTitle: 'What Makes Up a Cell', duration: '4 min', isCompleted: true },
-        { lessonNumber: 2, lessonTitle: 'How Traits Get Passed Down', duration: '5 min', isCompleted: false },
-        { lessonNumber: 3, lessonTitle: 'Energy Flow in Ecosystems', duration: '6 min', isCompleted: false },
-      ],
-    },
-  ],
-};
+// How often to check on a course that is still being built.
+const POLL_MS = 2500;
 
 function formatDate(dateString?: string) {
   if (!dateString) return '—';
@@ -49,91 +23,184 @@ function formatDate(dateString?: string) {
   });
 }
 
+function isBuilding(course: UserCurriculum | undefined) {
+  return course?.generationStatus === 'queued' || course?.generationStatus === 'generating';
+}
+
 export function CurriculumDetailPage() {
   const navigate = useNavigate();
-  const { id } = useParams<{ id: string }>();
-  const location = useLocation();
+  const queryClient = useQueryClient();
+  const { id = '' } = useParams<{ id: string }>();
+  const [fileError, setFileError] = useState<string | null>(null);
 
-  // No GET /curriculum/:id endpoint exists yet — the Uploads page hands us
-  // the curriculum it already fetched via navigation state. A hard refresh
-  // loses that, so we fall back to sending the user back to the list.
-  const state = location.state as { curriculum?: Curriculum; hasLesson?: boolean } | null;
-  const curriculum = state?.curriculum;
-  const hasLesson = state?.hasLesson ?? false;
+  const curriculumQuery = useQuery({
+    queryKey: queryKeys.upload(id),
+    queryFn: () => curriculumApi.get(id),
+  });
+  const curriculum = curriculumQuery.data;
 
-  if (!curriculum) {
-    return (
-      <div className={styles.page}>
-        <header className={styles.header}>
-          <span className={styles.brand}>PersonaLearn</span>
-        </header>
-        <div className={styles.fallback}>
-          <p className={styles.fallbackText}>
-            We couldn't find that upload — it may have been opened directly instead of from your uploads list.
-          </p>
-          <button type="button" className={styles.backLink} onClick={() => navigate('/uploads')}>
-            <ArrowLeftIcon size={14} />
-            Back to Uploads
-          </button>
-        </div>
-      </div>
-    );
-  }
+  // The personalized course, once there is one. Polls while it's being built.
+  const courseQuery = useQuery({
+    queryKey: queryKeys.course(id),
+    queryFn: () => learningApi.course(id),
+    enabled: Boolean(curriculum?.hasLesson),
+    refetchInterval: (query) => (isBuilding(query.state.data) ? POLL_MS : false),
+    staleTime: 0,
+  });
+  const course = courseQuery.data;
 
-  function handleViewPdf() {
-    // TODO: wire up GET /curriculum/:id/pdf once API integration begins —
-    // open the returned signed url in a new tab
+  // Retrying a failed course enrolls again with the same answers.
+  const retryMutation = useMutation({
+    mutationFn: (failed: UserCurriculum) => learningApi.enroll(id, failed.preferences),
+    onSuccess: (queued) => queryClient.setQueryData(queryKeys.course(id), queued),
+  });
+
+  async function handleViewFile(target: Curriculum) {
+    setFileError(null);
+    // Open the tab now, while we still have the click; browsers block pop-ups
+    // opened after an await. Word files download instead of opening.
+    const tab = target.fileType === 'pdf' ? window.open('about:blank', '_blank') : null;
+    try {
+      const link = await curriculumApi.fileLink(id);
+      if (tab) {
+        tab.opener = null;
+        tab.location.href = link.url;
+      } else {
+        window.location.assign(link.url);
+      }
+    } catch (err) {
+      tab?.close();
+      setFileError(errorMessage(err));
+    }
   }
 
   function handlePersonalize() {
     navigate(`/curriculum/${id}/personalize`);
   }
 
-  function handleContinueLearning() {
-    navigate(`/curriculum/${id}/lesson`);
+  function shell(children: React.ReactNode) {
+    return (
+      <div className={styles.page}>
+        <AppHeader />
+        <div className={styles.backRow}>
+          <button type="button" className={styles.backLink} onClick={() => navigate('/uploads')}>
+            <ArrowLeftIcon size={14} />
+            Back
+          </button>
+        </div>
+        <div className={styles.content}>{children}</div>
+      </div>
+    );
   }
 
-  return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <span className={styles.brand}>PersonaLearn</span>
-      </header>
+  if (curriculumQuery.isPending) return shell(<PageLoading />);
 
-      <div className={styles.backRow}>
-        <button type="button" className={styles.backLink} onClick={() => navigate('/uploads')}>
-          <ArrowLeftIcon size={14} />
-          Back
+  if (curriculumQuery.isError || !curriculum) {
+    const notFound = toApiError(curriculumQuery.error).status === 404;
+    return shell(
+      <PageError
+        message={
+          notFound
+            ? "We couldn't find that upload. It may have been deleted."
+            : errorMessage(curriculumQuery.error)
+        }
+        onRetry={notFound ? undefined : () => curriculumQuery.refetch()}
+      />,
+    );
+  }
+
+  // A course exists: show it (or its progress while it's being built).
+  // A 404 here means the course was removed, so fall through to "Personalize".
+  const courseMissing = toApiError(courseQuery.error).status === 404;
+  if (curriculum.hasLesson && !courseMissing) {
+    if (courseQuery.isPending) return shell(<PageLoading label="Loading your course…" />);
+    if (courseQuery.isError || !course) {
+      return shell(<PageError message={errorMessage(courseQuery.error)} onRetry={() => courseQuery.refetch()} />);
+    }
+
+    if (isBuilding(course)) {
+      return shell(
+        <div className={styles.statusCard}>
+          <Spinner label="Building your course" />
+          <h1 className={styles.statusTitle}>Building your course…</h1>
+          <p className={styles.statusText}>
+            {course.generationStatus === 'queued'
+              ? 'Getting started. This usually takes under a minute.'
+              : 'Writing your modules, lessons and quizzes. You can leave this page; we’ll keep going.'}
+          </p>
+        </div>,
+      );
+    }
+
+    if (course.generationStatus === 'failed') {
+      return shell(
+        <div className={styles.statusCard}>
+          <h1 className={styles.statusTitle}>We couldn't build this course</h1>
+          <p className={styles.statusText}>
+            {course.generationError ?? 'Something went wrong while building your course.'}
+          </p>
+          {retryMutation.isError && <p className={styles.errorText}>{errorMessage(retryMutation.error)}</p>}
+          <div className={styles.statusActions}>
+            <button
+              type="button"
+              className={styles.personalizeButton}
+              onClick={() => retryMutation.mutate(course)}
+              disabled={retryMutation.isPending}
+            >
+              {retryMutation.isPending ? 'Retrying…' : 'Try again'}
+            </button>
+            <button type="button" className={styles.viewPdfButton} onClick={handlePersonalize}>
+              Change preferences
+            </button>
+          </div>
+        </div>,
+      );
+    }
+
+    return shell(
+      <PersonalizedOverview
+        overview={overviewFromCourse(course)}
+        onContinue={() => navigate(`/curriculum/${id}/lesson`)}
+        onOpenLesson={(m, l) => navigate(`/curriculum/${id}/lesson/${m}/${l}`)}
+      />,
+    );
+  }
+
+  return shell(
+    <>
+      <h1 className={styles.title}>{curriculum.title}</h1>
+      <p className={styles.meta}>Uploaded {formatDate(curriculum.createdAt)}</p>
+      <p className={styles.description}>{curriculum.description}</p>
+
+      <button type="button" className={styles.viewPdfButton} onClick={() => handleViewFile(curriculum)}>
+        <FileIcon size={14} />
+        {curriculum.fileType === 'pdf' ? 'View PDF' : 'Download document'}
+      </button>
+      {fileError && <p className={styles.errorText}>{fileError}</p>}
+
+      {!curriculum.hasText && (
+        <p className={styles.warning}>
+          We couldn't find any readable text in this file (it may be a scan). Try uploading a version
+          with selectable text.
+        </p>
+      )}
+
+      <div className={styles.callout}>
+        <div className={styles.calloutText}>
+          <p className={styles.calloutTitle}>Ready to make this yours?</p>
+          <p className={styles.calloutSubtitle}>
+            Turn this into a personalized lesson made just for you.
+          </p>
+        </div>
+        <button
+          type="button"
+          className={styles.personalizeButton}
+          onClick={handlePersonalize}
+          disabled={!curriculum.hasText}
+        >
+          Personalize
         </button>
       </div>
-
-      <div className={styles.content}>
-        {hasLesson ? (
-          <PersonalizedOverview overview={MOCK_PERSONALIZATION_DATA} onContinue={handleContinueLearning} />
-        ) : (
-          <>
-            <h1 className={styles.title}>{curriculum.title}</h1>
-            <p className={styles.meta}>Uploaded {formatDate(curriculum.createdAt)}</p>
-            <p className={styles.description}>{curriculum.description}</p>
-
-            <button type="button" className={styles.viewPdfButton} onClick={handleViewPdf}>
-              <FileIcon size={14} />
-              View PDF
-            </button>
-
-            <div className={styles.callout}>
-              <div className={styles.calloutText}>
-                <p className={styles.calloutTitle}>Ready to make this yours?</p>
-                <p className={styles.calloutSubtitle}>
-                  Turn this into a personalized lesson made just for you.
-                </p>
-              </div>
-              <button type="button" className={styles.personalizeButton} onClick={handlePersonalize}>
-                Personalize
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+    </>,
   );
 }

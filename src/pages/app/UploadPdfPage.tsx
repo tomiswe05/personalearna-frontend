@@ -1,17 +1,27 @@
 import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { toApiError } from '../../api/client';
+import { curriculumApi, queryKeys } from '../../api/endpoints';
+import { AppHeader } from '../../components/AppHeader';
 import { ArrowLeftIcon, UploadCloudIcon, XIcon, CheckIcon } from '../../components/icons';
 import styles from './UploadPdfPage.module.css';
 
-type Status = 'idle' | 'uploading' | 'done';
+type Status = 'idle' | 'selected' | 'uploading';
 type Phase = 'details' | 'assign';
 type Variant = 'student' | 'teacher' | 'parent';
 
-const MAX_FILE_SIZE = 25 * 1_000_000; // matches the backend's Multer limit
+const MAX_FILE_SIZE = 25 * 1_000_000; // matches the server's MAX_UPLOAD_MB (25, in decimal MB)
+
+// The server checks the real file type from its content; this is just a quick
+// first check so the learner hears about a wrong file straight away.
+const ACCEPTED_EXTENSIONS = ['.pdf', '.docx', '.doc'];
+const ACCEPT_ATTRIBUTE =
+  '.pdf,.docx,.doc,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 // Only used for the teacher variant — placeholder for the Teacher's linked
-// students, same roster as the Dashboard. Real data comes from
-// GET /curriculum/teacher/students once API integration begins.
+// students, same roster as the Dashboard. Real data (and saving who it's
+// assigned to) arrives with the Teacher features in Milestone 3.
 const MOCK_LINKED_STUDENTS = [
   { studentId: '1', name: 'Ava Thompson' },
   { studentId: '2', name: 'Liam Carter' },
@@ -23,13 +33,24 @@ interface UploadPdfPageProps {
   // has many linked students to pick from). 'parent' skips that step
   // entirely — a Parent's upload is always implicitly for the one child
   // whose route this was reached from. Everything else — the dropzone,
-  // file validation, simulated progress — is identical across all three.
+  // file validation, upload progress — is identical across all three.
   variant?: Variant;
+}
+
+function hasAcceptedExtension(name: string) {
+  const lower = name.toLowerCase();
+  return ACCEPTED_EXTENSIONS.some((ext) => lower.endsWith(ext));
+}
+
+function titleFromFileName(name: string) {
+  return name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 200);
 }
 
 export function UploadPdfPage({ variant = 'student' }: UploadPdfPageProps) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const { id: childId } = useParams<{ id: string }>();
   const location = useLocation();
   const childName = (location.state as { childName?: string } | null)?.childName ?? 'your child';
@@ -42,6 +63,7 @@ export function UploadPdfPage({ variant = 'student' }: UploadPdfPageProps) {
   const [file, setFile] = useState<File | null>(null);
   const [progress, setProgress] = useState(0);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
 
   const [title, setTitle] = useState('');
@@ -50,29 +72,12 @@ export function UploadPdfPage({ variant = 'student' }: UploadPdfPageProps) {
     () => new Set(MOCK_LINKED_STUDENTS.map((student) => student.studentId)),
   );
 
-  // Simulated upload progress — once wired to the real API, this becomes
-  // an axios onUploadProgress callback instead of a fake interval.
-  useEffect(() => {
-    if (status !== 'uploading') return;
-
-    const interval = setInterval(() => {
-      setProgress((prev) => {
-        const next = Math.min(100, prev + Math.random() * 18 + 6);
-        if (next >= 100) {
-          clearInterval(interval);
-          setTimeout(() => setStatus('done'), 400);
-          return 100;
-        }
-        return next;
-      });
-    }, 200);
-
-    return () => clearInterval(interval);
-  }, [status]);
+  // Leaving the page mid-upload cancels it.
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   function handleFile(selected: File) {
-    if (selected.type !== 'application/pdf') {
-      setFileError('Only PDF files are supported.');
+    if (!hasAcceptedExtension(selected.name)) {
+      setFileError('Only PDF and Word (.docx, .doc) files are supported.');
       return;
     }
 
@@ -82,9 +87,10 @@ export function UploadPdfPage({ variant = 'student' }: UploadPdfPageProps) {
     }
 
     setFileError(null);
+    setSubmitError(null);
     setFile(selected);
-    setProgress(0);
-    setStatus('uploading');
+    setTitle((current) => current || titleFromFileName(selected.name));
+    setStatus('selected');
   }
 
   function handleInputChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -101,8 +107,9 @@ export function UploadPdfPage({ variant = 'student' }: UploadPdfPageProps) {
   }
 
   function handleCancelUpload() {
-    setStatus('idle');
-    setFile(null);
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setStatus('selected');
     setProgress(0);
   }
 
@@ -111,8 +118,7 @@ export function UploadPdfPage({ variant = 'student' }: UploadPdfPageProps) {
     setPhase('details');
     setFile(null);
     setProgress(0);
-    setTitle('');
-    setDescription('');
+    setSubmitError(null);
   }
 
   function toggleStudent(studentId: string) {
@@ -124,32 +130,53 @@ export function UploadPdfPage({ variant = 'student' }: UploadPdfPageProps) {
     });
   }
 
+  async function upload() {
+    if (!file) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setSubmitError(null);
+    setProgress(0);
+    setStatus('uploading');
+
+    try {
+      const created = await curriculumApi.create(
+        { title: title.trim(), description: description.trim(), file },
+        setProgress,
+        controller.signal,
+      );
+      abortRef.current = null;
+      queryClient.setQueryData(queryKeys.upload(created._id), created);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.uploads });
+      // Teacher and Parent uploads go back to their dashboards; assigning to
+      // students / children is saved once Milestone 3 adds those endpoints.
+      navigate(variant === 'student' ? `/curriculum/${created._id}` : backTarget);
+    } catch (err) {
+      abortRef.current = null;
+      const apiError = toApiError(err);
+      if (apiError.code === 'CANCELED') return;
+      setSubmitError(apiError.message);
+      setStatus('selected');
+      setPhase('details');
+    }
+  }
+
   function handleDetailsSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (variant === 'teacher') {
       setPhase('assign');
       return;
     }
-    // TODO: wire up POST /curriculum/create (title, description, file,
-    // and — for the parent variant — an implicit assignedTo: [childId])
-    // once API integration begins
-    navigate(backTarget);
+    void upload();
   }
 
   function handleAssignSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    // TODO: wire up POST /curriculum/create (title, description, file,
-    // assignedTo: [...selectedStudentIds]) once API integration begins
-    navigate('/teacher');
+    void upload();
   }
-
-  const secondsLeft = Math.max(1, Math.round((100 - progress) / 12));
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <span className={styles.brand}>PersonaLearn</span>
-      </header>
+      <AppHeader />
 
       <div className={styles.backRow}>
         <button type="button" className={styles.backLink} onClick={() => navigate(backTarget)}>
@@ -181,13 +208,13 @@ export function UploadPdfPage({ variant = 'student' }: UploadPdfPageProps) {
               <span className={styles.dropzoneIcon}>
                 <UploadCloudIcon />
               </span>
-              <p className={styles.dropzoneTitle}>Browse a PDF file</p>
-              <p className={styles.dropzoneHint}>PDF format only, max 25MB</p>
+              <p className={styles.dropzoneTitle}>Browse a PDF or Word file</p>
+              <p className={styles.dropzoneHint}>PDF, .docx or .doc, max 25MB</p>
             </div>
             <input
               ref={fileInputRef}
               type="file"
-              accept="application/pdf"
+              accept={ACCEPT_ATTRIBUTE}
               className={styles.fileInput}
               onChange={handleInputChange}
             />
@@ -209,7 +236,7 @@ export function UploadPdfPage({ variant = 'student' }: UploadPdfPageProps) {
               </button>
             </div>
             <p className={styles.progressMeta}>
-              {Math.round(progress)}% · {secondsLeft}s left
+              {progress < 100 ? `${progress}%` : 'Reading your document…'}
             </p>
             <div className={styles.progressTrack}>
               <div className={styles.progressFill} style={{ width: `${progress}%` }} />
@@ -217,20 +244,22 @@ export function UploadPdfPage({ variant = 'student' }: UploadPdfPageProps) {
           </div>
         )}
 
-        {status === 'done' && file && (
+        {status === 'selected' && file && (
           <>
             <div className={styles.successCard}>
               <span className={styles.successIcon}>
                 <CheckIcon />
               </span>
               <div className={styles.successInfo}>
-                <p className={styles.successLabel}>Uploaded</p>
+                <p className={styles.successLabel}>Ready to upload</p>
                 <p className={styles.fileName}>{file.name}</p>
               </div>
               <button type="button" className={styles.cancelButton} aria-label="Remove file" onClick={handleChangeFile}>
                 <XIcon />
               </button>
             </div>
+
+            {submitError && <p className={styles.fileError}>{submitError}</p>}
 
             {phase === 'details' && (
               <form className={styles.form} onSubmit={handleDetailsSubmit}>
@@ -243,6 +272,7 @@ export function UploadPdfPage({ variant = 'student' }: UploadPdfPageProps) {
                     className={styles.input}
                     placeholder="Intro to Biology"
                     value={title}
+                    maxLength={200}
                     onChange={(event) => setTitle(event.target.value)}
                     required
                   />
@@ -257,12 +287,13 @@ export function UploadPdfPage({ variant = 'student' }: UploadPdfPageProps) {
                     className={styles.textarea}
                     placeholder="A short summary of what this curriculum covers."
                     value={description}
+                    maxLength={2000}
                     onChange={(event) => setDescription(event.target.value)}
                     required
                   />
                 </div>
 
-                <button type="submit" className={styles.submit}>
+                <button type="submit" className={styles.submit} disabled={!title.trim()}>
                   {variant === 'teacher' ? 'Continue' : 'Create Curriculum'}
                 </button>
               </form>

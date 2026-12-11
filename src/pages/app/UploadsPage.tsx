@@ -1,48 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { errorMessage } from '../../api/client';
+import { curriculumApi, queryKeys } from '../../api/endpoints';
 import type { Curriculum } from '../../types/curriculum';
+import { AppHeader } from '../../components/AppHeader';
+import { PageError, PageLoading } from '../../components/PageState';
 import { PlusIcon, TableIcon, CardIcon, SearchIcon, TrashIcon } from '../../components/icons';
 import styles from './UploadsPage.module.css';
 
 type ViewMode = 'table' | 'card';
-
-// Placeholder rows so the list state is visible before API integration.
-// Set this to [] to preview the empty state instead.
-const MOCK_UPLOADS: Curriculum[] = [
-  {
-    _id: '1',
-    title: 'Intro to Biology',
-    description: 'Foundational biology curriculum covering cells, genetics, and ecosystems.',
-    createdBy: 'me',
-    isPublished: true,
-    createdAt: '2026-08-12T10:00:00.000Z',
-  },
-  {
-    _id: '2',
-    title: 'Financial Literacy 101',
-    description: 'A practical guide to budgeting, saving, and understanding credit.',
-    createdBy: 'me',
-    isPublished: true,
-    createdAt: '2026-08-20T10:00:00.000Z',
-  },
-  {
-    _id: '3',
-    title: 'World History: The Renaissance',
-    description: 'Assigned reading covering the causes and legacy of the Renaissance.',
-    createdBy: 'teacher',
-    isPublished: true,
-    createdAt: '2026-08-28T10:00:00.000Z',
-    assignedByTeacherName: 'Ms. Adewale',
-  },
-];
-
-// Simulates a per-curriculum "does a UserCurriculum already exist" flag —
-// the real backend has no endpoint for this yet (see memory: known gaps).
-// Keyed by curriculum _id.
-const MOCK_LESSON_STATUS: Record<string, boolean> = {
-  '1': true,
-  '2': false,
-};
 
 function StatusBadge({ hasLesson }: { hasLesson: boolean }) {
   return (
@@ -71,7 +38,10 @@ function formatDate(dateString?: string) {
 
 export function UploadsPage() {
   const navigate = useNavigate();
-  const [uploads, setUploads] = useState<Curriculum[]>(MOCK_UPLOADS);
+  const queryClient = useQueryClient();
+  const uploadsQuery = useQuery({ queryKey: queryKeys.uploads, queryFn: curriculumApi.list });
+  const uploads = uploadsQuery.data ?? [];
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -93,29 +63,56 @@ export function UploadsPage() {
     return () => desktop.removeEventListener('change', handleChange);
   }, []);
 
-  // Removed locally for now — once wired up, this becomes a real
-  // DELETE /curriculum/:id call (that endpoint doesn't exist on the
-  // backend yet, so it'll need to be added when this gets integrated).
-  function handleDelete(id: string, event: React.MouseEvent) {
+  // Deleting also removes the file and any personalized course made from it.
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => curriculumApi.remove(id),
+    onSuccess: (_, id) => {
+      queryClient.setQueryData<Curriculum[]>(queryKeys.uploads, (prev) =>
+        prev?.filter((upload) => upload._id !== id),
+      );
+      queryClient.removeQueries({ queryKey: queryKeys.upload(id) });
+      queryClient.removeQueries({ queryKey: queryKeys.course(id) });
+    },
+    onError: (err) => setDeleteError(errorMessage(err)),
+  });
+
+  function handleDelete(upload: Curriculum, event: React.MouseEvent) {
     event.stopPropagation();
-    setUploads((prev) => prev.filter((upload) => upload._id !== id));
+    const warning = upload.hasLesson
+      ? `Delete "${upload.title}"? Its personalized course and progress will be deleted too.`
+      : `Delete "${upload.title}"?`;
+    if (!window.confirm(warning)) return;
+    setDeleteError(null);
+    deleteMutation.mutate(upload._id);
   }
 
   function goToDetail(upload: Curriculum) {
-    // No GET /curriculum/:id endpoint exists yet, so hand the data we
-    // already have straight to the detail page via navigation state —
-    // including whether a lesson already exists, so it knows which state
-    // to render (also simulated, same missing-endpoint reason).
-    navigate(`/curriculum/${upload._id}`, {
-      state: { curriculum: upload, hasLesson: MOCK_LESSON_STATUS[upload._id] ?? false },
-    });
+    // The detail page loads its own data, so it also works after a refresh.
+    queryClient.setQueryData(queryKeys.upload(upload._id), upload);
+    navigate(`/curriculum/${upload._id}`);
+  }
+
+  if (uploadsQuery.isPending) {
+    return (
+      <div className={styles.page}>
+        <AppHeader />
+        <PageLoading label="Loading your uploads…" />
+      </div>
+    );
+  }
+
+  if (uploadsQuery.isError) {
+    return (
+      <div className={styles.page}>
+        <AppHeader />
+        <PageError message={errorMessage(uploadsQuery.error)} onRetry={() => uploadsQuery.refetch()} />
+      </div>
+    );
   }
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <span className={styles.brand}>PersonaLearn</span>
-      </header>
+      <AppHeader />
 
       <div className={styles.content}>
         <div className={styles.titleRow}>
@@ -174,6 +171,8 @@ export function UploadsPage() {
           </div>
         </div>
 
+        {deleteError && <p className={styles.noResults}>{deleteError}</p>}
+
         {uploads.length === 0 ? (
           <div className={styles.emptyState}>
             <span className={styles.emptyIcon}>
@@ -194,9 +193,9 @@ export function UploadsPage() {
             </span>
             <h2 className={styles.emptyTitle}>No uploads yet</h2>
             <p className={styles.emptySubtitle}>
-              Upload a PDF to turn it into a personalized lesson.
+              Upload a PDF or Word document to turn it into a personalized lesson.
             </p>
-            <button type="button" className={styles.uploadButton}>
+            <button type="button" className={styles.uploadButton} onClick={() => navigate('/upload')}>
               Upload PDF
             </button>
           </div>
@@ -222,7 +221,7 @@ export function UploadsPage() {
                       <div>
                         <div className={styles.docTitleRow}>
                           <p className={styles.docTitle}>{upload.title}</p>
-                          <StatusBadge hasLesson={MOCK_LESSON_STATUS[upload._id] ?? false} />
+                          <StatusBadge hasLesson={upload.hasLesson} />
                         </div>
                         <p className={styles.docDescription}>{upload.description}</p>
                       </div>
@@ -231,7 +230,8 @@ export function UploadsPage() {
                         type="button"
                         className={styles.deleteButton}
                         aria-label={`Delete ${upload.title}`}
-                        onClick={(event) => handleDelete(upload._id, event)}
+                        onClick={(event) => handleDelete(upload, event)}
+                        disabled={deleteMutation.isPending}
                       >
                         <TrashIcon />
                       </button>
@@ -253,12 +253,13 @@ export function UploadsPage() {
                         type="button"
                         className={styles.deleteButton}
                         aria-label={`Delete ${upload.title}`}
-                        onClick={(event) => handleDelete(upload._id, event)}
+                        onClick={(event) => handleDelete(upload, event)}
+                        disabled={deleteMutation.isPending}
                       >
                         <TrashIcon />
                       </button>
                     </div>
-                    <StatusBadge hasLesson={MOCK_LESSON_STATUS[upload._id] ?? false} />
+                    <StatusBadge hasLesson={upload.hasLesson} />
                     <p className={styles.cardDescription}>{upload.description}</p>
                     <DateOrAssignedTag upload={upload} dateClassName={styles.cardDate} />
                   </div>

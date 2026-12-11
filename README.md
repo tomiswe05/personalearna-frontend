@@ -1,3 +1,50 @@
+# PersonaLearn frontend
+
+React + TypeScript + Vite. Talks to [personalearn-server](https://github.com/bimsiker/personalearn-server).
+
+## Run it with the server
+
+1. Start the server (see its README): `python -m uvicorn app.main:app --reload` → http://localhost:8000
+2. In this folder:
+
+   ```bash
+   npm install
+   npm run dev        # http://localhost:5173
+   ```
+
+3. Sign up. With the server's `EMAIL_BACKEND=console`, the 6-digit code is printed in the
+   **server terminal**.
+
+To point at a different server, copy `.env.example` to `.env.local` and set `VITE_API_URL`.
+
+Other commands: `npm run build` (type-check + production build), `npm run lint`.
+
+## What's wired to the API (Milestone 1)
+
+| Page | Endpoints |
+|---|---|
+| Sign up, Verify email, Log in, Forgot / Reset password | `/users/*`, `/auth/*` |
+| Uploads, Upload | `GET/POST/DELETE /curriculum`, `GET /curriculum/{id}/file` |
+| Personalize, Course overview | `POST /curriculum/{id}/enroll`, `GET /curriculum/{id}/user-curriculum` (polled while building) |
+| Lesson | `GET /user-curricula/{ucId}/lessons/{m}/{l}`, `POST …/complete` |
+| Quiz | `POST /curriculum/{ucId}/attempt`, `POST /curriculum/{ucId}/explain` |
+
+- `src/api/client.ts`: axios instance, tokens, automatic token refresh, error messages.
+- `src/api/endpoints.ts`: one typed function per endpoint. Types in `src/types/` match the server.
+- `src/auth/`: who's logged in, and route guards (signed-out users go to Log In; each role
+  has its own home page).
+- Every page loads from its URL, so refreshing any page works.
+
+Still sample data: Teacher and Parent pages, Join a Class (Milestone 3), and the avatar
+pages (Milestone 4). Until video arrives, every course is built as text, so the avatar
+step is skipped.
+
+**Tokens:** stored in `localStorage` so you stay logged in across tabs and refreshes. The
+access token lasts 15 minutes and is renewed automatically; only one renewal runs at a time,
+even across tabs. Logging out in one tab logs out the others.
+
+---
+
 # React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.

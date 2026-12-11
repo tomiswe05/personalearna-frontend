@@ -1,0 +1,408 @@
+.page {
+  min-height: 100svh;
+  background: #f7f2ea;
+  font-family: 'Figtree', sans-serif;
+}
+
+.backRow {
+  padding: 20px 32px 0;
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: none;
+  padding: 0;
+  font-family: 'Figtree', sans-serif;
+  font-weight: 600;
+  font-size: 13px;
+  color: #6b6459;
+  cursor: pointer;
+}
+
+.backLink:hover {
+  color: #000000;
+}
+
+.content {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 40px 24px 64px;
+}
+
+.eyebrow {
+  margin: 0 0 12px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #ff3f00;
+}
+
+/* ── Question position dots ─────────────────────────────────────────── */
+
+.dots {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 28px;
+}
+
+.dot,
+.dotDone,
+.dotActive {
+  width: 28px;
+  height: 4px;
+  border-radius: 999px;
+  background: #e4ddcf;
+}
+
+.dotDone {
+  background: #1f9d68;
+}
+
+.dotActive {
+  background: #ff3f00;
+}
+
+.question {
+  margin: 0 0 24px;
+  font-family: 'Figtree', sans-serif;
+  font-weight: 700;
+  font-size: 24px;
+  line-height: 1.35;
+  color: #000000;
+}
+
+/* ── Options ────────────────────────────────────────────────────────── */
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1.5px solid #ece5d8;
+  border-radius: 14px;
+  background: #ffffff;
+  font-family: 'Figtree', sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  color: #1c1a17;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.option:hover:not(:disabled) {
+  border-color: #d9d2c4;
+}
+
+.option:disabled {
+  cursor: default;
+}
+
+.option:focus-visible {
+  outline: 2px solid #ff7f11;
+  outline-offset: 2px;
+}
+
+.letter {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #f7f2ea;
+  font-size: 13px;
+  font-weight: 700;
+  color: #6b6459;
+}
+
+.optionText {
+  flex: 1;
+  min-width: 0;
+}
+
+.optionMark {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.optionSelected {
+  border-color: #ff3f00;
+}
+
+.optionSelected .letter {
+  background: #ff3f00;
+  color: #ffffff;
+}
+
+.optionCorrect {
+  border-color: #1f9d68;
+  background: rgba(31, 157, 104, 0.06);
+}
+
+.optionCorrect .letter {
+  background: #1f9d68;
+  color: #ffffff;
+}
+
+.optionCorrect .optionMark {
+  color: #1f9d68;
+}
+
+.optionWrong {
+  border-color: #d6452b;
+  background: rgba(214, 69, 43, 0.05);
+}
+
+.optionWrong .letter {
+  background: #d6452b;
+  color: #ffffff;
+}
+
+.optionWrong .optionMark {
+  color: #d6452b;
+}
+
+/* ── Feedback ───────────────────────────────────────────────────────── */
+
+.feedbackCorrect,
+.feedbackWrong,
+.tutor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+}
+
+.feedbackCorrect {
+  background: rgba(31, 157, 104, 0.08);
+}
+
+.feedbackWrong {
+  background: rgba(214, 69, 43, 0.07);
+}
+
+.tutor {
+  background: #ffffff;
+  border: 1px solid #ece5d8;
+}
+
+.feedbackTitle,
+.tutorLabel {
+  margin: 0;
+  font-weight: 700;
+  font-size: 14px;
+  color: #000000;
+}
+
+.tutorLabel {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #ff3f00;
+}
+
+.feedbackText {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #1c1a17;
+}
+
+.errorText {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: #d6452b;
+}
+
+/* ── Buttons ────────────────────────────────────────────────────────── */
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.actionsRight {
+  display: flex;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.primaryButton,
+.secondaryButton {
+  padding: 12px 22px;
+  border-radius: 999px;
+  font-family: 'Figtree', sans-serif;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.primaryButton {
+  border: none;
+  background: #ff3f00;
+  color: #ffffff;
+}
+
+.primaryButton:hover:not(:disabled) {
+  background: #ff7f11;
+}
+
+.primaryButton:disabled {
+  background: #ede9e1;
+  color: #a39c8a;
+  cursor: not-allowed;
+}
+
+.secondaryButton {
+  border: 1px solid #ece5d8;
+  background: #ffffff;
+  color: #000000;
+}
+
+.secondaryButton:hover:not(:disabled) {
+  border-color: #d9d2c4;
+}
+
+.secondaryButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.textButton {
+  border: none;
+  background: none;
+  padding: 0;
+  font-family: 'Figtree', sans-serif;
+  font-weight: 600;
+  font-size: 14px;
+  color: #ff3f00;
+  cursor: pointer;
+}
+
+.textButton:hover:not(:disabled) {
+  color: #ff7f11;
+}
+
+.textButton:disabled {
+  color: #a39c8a;
+  cursor: default;
+}
+
+/* ── Results ────────────────────────────────────────────────────────── */
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 40px 24px;
+  border: 1px solid #ece5d8;
+  border-radius: 20px;
+  background: #ffffff;
+  text-align: center;
+}
+
+.summary .eyebrow {
+  margin: 0;
+}
+
+.summaryTitle {
+  margin: 0;
+  font-family: 'Figtree', sans-serif;
+  font-weight: 700;
+  font-size: 24px;
+  color: #000000;
+}
+
+.scoreRing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 132px;
+  height: 132px;
+  margin: 8px 0;
+  border: 6px solid #ff3f00;
+  border-radius: 50%;
+}
+
+.scoreValue {
+  font-weight: 800;
+  font-size: 32px;
+  color: #000000;
+}
+
+.scoreLabel {
+  font-size: 11px;
+  font-weight: 600;
+  color: #6b6459;
+}
+
+.summaryText {
+  margin: 0;
+  max-width: 420px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #6b6459;
+}
+
+.summaryActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+@media (max-width: 480px) {
+  .backRow {
+    padding: 16px 20px 0;
+  }
+
+  .content {
+    padding: 28px 20px 48px;
+  }
+
+  .question {
+    font-size: 20px;
+  }
+
+  .actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .actionsRight {
+    margin-left: 0;
+  }
+
+  .actionsRight > * {
+    flex: 1;
+  }
+
+  .summaryActions {
+    flex-direction: column;
+    width: 100%;
+  }
+}

@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useRef,
   useState,
   type ChangeEvent,
@@ -6,6 +7,10 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
+import { useLocation, useSearchParams } from 'react-router';
+import { errorMessage, toApiError } from '../../api/client';
+import { authApi } from '../../api/endpoints';
+import { useAuth } from '../../auth/context';
 import styles from './VerifyEmailPage.module.css';
 
 const CODE_LENGTH = 6;
@@ -13,7 +18,18 @@ const CODE_LENGTH = 6;
 export function VerifyEmailPage() {
   const [digits, setDigits] = useState<string[]>(Array(CODE_LENGTH).fill(''));
   const [error, setError] = useState<string | null>(null);
-  const [resendDisabled, setResendDisabled] = useState(false);
+  const [searchParams] = useSearchParams();
+  const location = useLocation();
+  const { signIn } = useAuth();
+  // Sign Up and Log In pass the email in the URL (?email=), so a refresh keeps it.
+  const emailFromLink = searchParams.get('email') ?? '';
+  const [email, setEmail] = useState(emailFromLink);
+  const [notice, setNotice] = useState<string | null>(
+    (location.state as { notice?: string } | null)?.notice ?? null,
+  );
+  const [submitting, setSubmitting] = useState(false);
+  // Seconds until "Resend code" works again (the server's cooldown is 60 s).
+  const [cooldown, setCooldown] = useState(0);
   const inputRefs = useRef<Array<HTMLInputElement | null>>([]);
 
   // Updates just one box's digit in the `digits` array, keeping the other 5 untouched.
@@ -63,11 +79,23 @@ export function VerifyEmailPage() {
     inputRefs.current[Math.min(pasted.length, CODE_LENGTH - 1)]?.focus();
   }
 
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setTimeout(() => setCooldown((s) => s - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
+
   // Combines the 6 boxes back into one code string, checks it's a full
   // 6-digit number, and (once wired up) sends it to the backend to verify.
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
     const code = digits.join('');
+
+    if (!email) {
+      setError('Enter the email you signed up with.');
+      return;
+    }
 
     if (!/^\d{6}$/.test(code)) {
       setError('Enter the 6-digit code we sent to your email.');
@@ -75,15 +103,34 @@ export function VerifyEmailPage() {
     }
 
     setError(null);
-    // TODO: wire up POST /users/verify-email once API integration begins
+    setSubmitting(true);
+    try {
+      // Success logs the user in; the router then sends them to their home page.
+      signIn(await authApi.verifyEmail({ email, code }));
+    } catch (err) {
+      setError(errorMessage(err));
+      setSubmitting(false);
+      setDigits(Array(CODE_LENGTH).fill(''));
+      inputRefs.current[0]?.focus();
+    }
   }
 
-  // Disables the resend button immediately (stand-in for the backend's real
-  // cooldown, which isn't wired up yet) so a user can't spam-click it.
-  function handleResend() {
-    setResendDisabled(true);
-    // TODO: wire up POST /users/resend-verification-code once API
-    // integration begins — re-enable once the real cooldown expires
+  // Asks for a new code, then waits out the server's cooldown before allowing another.
+  async function handleResend() {
+    if (!email) {
+      setError('Enter the email you signed up with.');
+      return;
+    }
+    setError(null);
+    try {
+      const result = await authApi.resendCode(email);
+      setNotice('A new code is on its way. Check your inbox.');
+      setCooldown(result.retryAfterSeconds);
+    } catch (err) {
+      const apiError = toApiError(err);
+      setError(apiError.message);
+      if (apiError.status === 429) setCooldown(60);
+    }
   }
 
   return (
@@ -96,6 +143,22 @@ export function VerifyEmailPage() {
         </p>
 
         <form className={styles.form} onSubmit={handleSubmit}>
+          {emailFromLink ? (
+            <p className={styles.sentTo}>
+              Sent to <strong>{emailFromLink}</strong>
+            </p>
+          ) : (
+            <input
+              type="email"
+              className={styles.emailInput}
+              placeholder="name@youremail.com"
+              aria-label="Email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value.trim())}
+              required
+            />
+          )}
+
           <div className={styles.codeRow}>
             {digits.map((digit, index) => (
               <input
@@ -116,10 +179,11 @@ export function VerifyEmailPage() {
             ))}
           </div>
 
+          {notice && !error && <p className={styles.notice}>{notice}</p>}
           {error && <p className={styles.error}>{error}</p>}
 
-          <button type="submit" className={styles.submit}>
-            Verify Email
+          <button type="submit" className={styles.submit} disabled={submitting}>
+            {submitting ? 'Verifying…' : 'Verify Email'}
           </button>
         </form>
 
@@ -130,9 +194,9 @@ export function VerifyEmailPage() {
             type="button"
             className={styles.resend}
             onClick={handleResend}
-            disabled={resendDisabled}
+            disabled={cooldown > 0}
           >
-            {resendDisabled ? 'Code sent — check your inbox' : 'Resend code'}
+            {cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
           </button>
         </p>
       </div>

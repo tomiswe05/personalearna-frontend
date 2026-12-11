@@ -156,6 +156,81 @@
   background: #ff7f11;
 }
 
+/* ── Completed tag, lesson navigation, second action ───────────────── */
+
+.completedTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 12px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(31, 157, 104, 0.1);
+  font-size: 12px;
+  font-weight: 700;
+  color: #1f9d68;
+}
+
+.lessonNav {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 680px;
+  margin-top: 48px;
+  padding-top: 24px;
+  border-top: 1px solid #ece5d8;
+}
+
+.lessonNavButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border: 1px solid #ece5d8;
+  border-radius: 999px;
+  background: #ffffff;
+  font-family: 'Figtree', sans-serif;
+  font-weight: 600;
+  font-size: 14px;
+  color: #000000;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.lessonNavButton:hover {
+  border-color: #d9d2c4;
+}
+
+.quizActions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 10px;
+}
+
+.secondaryButton {
+  flex-shrink: 0;
+  padding: 12px 20px;
+  border: 1px solid #ece5d8;
+  border-radius: 999px;
+  background: #ffffff;
+  font-family: 'Figtree', sans-serif;
+  font-weight: 600;
+  font-size: 14px;
+  color: #000000;
+  cursor: pointer;
+  transition: border-color 0.15s ease;
+}
+
+.secondaryButton:hover:not(:disabled) {
+  border-color: #d9d2c4;
+}
+
+.quizButton:disabled,
+.secondaryButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 @media (max-width: 480px) {
   .header {
     padding: 16px 20px;
@@ -184,7 +259,17 @@
     padding: 16px 20px;
   }
 
-  .quizButton {
+  .quizButton,
+  .secondaryButton {
+    flex: 1;
+  }
+
+  .quizActions {
     width: 100%;
+  }
+
+  .lessonNavButton {
+    padding: 10px 14px;
+    font-size: 13px;
   }
 }

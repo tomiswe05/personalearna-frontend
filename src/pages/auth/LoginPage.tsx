@@ -1,36 +1,68 @@
 import { useState, type FormEvent } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
+import { errorMessage, toApiError } from '../../api/client';
+import { authApi } from '../../api/endpoints';
+import { homeFor, useAuth } from '../../auth/context';
 import styles from './LoginPage.module.css';
 
 export function LoginPage() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { signIn } = useAuth();
+  const locationState = location.state as { from?: string; notice?: string } | null;
+  const [submitting, setSubmitting] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [forgotPasswordMessage, setForgotPasswordMessage] = useState<string | null>(null);
+  const [forgotPasswordMessage, setForgotPasswordMessage] = useState<string | null>(
+    locationState?.notice ?? null,
+  );
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
 
     setError(null);
-    // TODO: wire up POST /users/login once API integration begins
-    // (handle the "email not verified" case separately — redirect to
-    // Verify Email instead of showing this as a generic error)
+    setForgotPasswordMessage(null);
+    setSubmitting(true);
+    try {
+      const auth = await authApi.login({ email, password });
+      signIn(auth);
+      navigate(locationState?.from ?? homeFor(auth.user.role), { replace: true });
+    } catch (err) {
+      const apiError = toApiError(err);
+      if (apiError.code === 'EMAIL_NOT_VERIFIED') {
+        // Send a fresh code and go to Verify Email instead of showing an error.
+        await authApi.resendCode(email).catch(() => undefined);
+        navigate(`/verify-email?email=${encodeURIComponent(email)}`, {
+          state: { notice: 'Please verify your email first. We sent you a new code.' },
+        });
+        return;
+      }
+      setError(apiError.message);
+      setSubmitting(false);
+    }
   }
 
   // Reuses whatever email is already typed into the form above — no
   // separate "enter your email" screen. Shows the same generic message
   // the backend returns either way, so it never reveals if the account exists.
-  function handleForgotPassword() {
+  async function handleForgotPassword() {
     if (!email) {
       setError('Enter your email above first, then click "Forgot password?"');
       return;
     }
 
     setError(null);
-    setForgotPasswordMessage(
-      `If an account exists for ${email}, we've sent a password reset link.`,
-    );
-    // TODO: wire up POST /auth/forgot-password with { email } once API
-    // integration begins
+    try {
+      await authApi.forgotPassword(email);
+      setForgotPasswordMessage(
+        `If an account exists for ${email}, we've sent a password reset link.`,
+      );
+    } catch (err) {
+      setForgotPasswordMessage(null);
+      setError(errorMessage(err));
+    }
   }
 
   return (
@@ -79,10 +111,14 @@ export function LoginPage() {
           {forgotPasswordMessage && <p className={styles.success}>{forgotPasswordMessage}</p>}
           {error && <p className={styles.error}>{error}</p>}
 
-          <button type="submit" className={styles.submit}>
-            Log In
+          <button type="submit" className={styles.submit} disabled={submitting}>
+            {submitting ? 'Logging in…' : 'Log In'}
           </button>
         </form>
+
+        <p className={styles.switchLink}>
+          New to PersonaLearn? <Link to="/signup">Create an account</Link>
+        </p>
       </div>
     </div>
   );

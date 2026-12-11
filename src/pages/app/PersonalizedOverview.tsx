@@ -15,9 +15,8 @@ export interface PersonalizedOverviewModule {
   lessons: PersonalizedOverviewLesson[];
 }
 
-// Mirrors the new student-facing fields on UserCurriculum.metadata
-// (PersonalizedMetadata) — only populated after a real enroll call.
-// `modules`/`overallProgress` mirror UserCurriculum.modules/overallProgress directly.
+// The student-facing fields of UserCurriculum.metadata (PersonalizedMetadata),
+// plus `modules`/`overallProgress` from UserCurriculum. Built by overviewFromCourse.
 export interface PersonalizedOverviewData {
   courseTitle: string;
   summary: string;
@@ -30,12 +29,16 @@ export interface PersonalizedOverviewData {
   modules: PersonalizedOverviewModule[];
 }
 
+
 interface PersonalizedOverviewProps {
   overview: PersonalizedOverviewData;
   onContinue: () => void;
+  // Opens one lesson (module and lesson numbers start at 1).
+  onOpenLesson?: (moduleNumber: number, lessonNumber: number) => void;
 }
 
-export function PersonalizedOverview({ overview, onContinue }: PersonalizedOverviewProps) {
+export function PersonalizedOverview({ overview, onContinue, onOpenLesson }: PersonalizedOverviewProps) {
+  const finished = overview.overallProgress >= 100;
   const [expandedModule, setExpandedModule] = useState<number | null>(
     overview.modules[0]?.moduleNumber ?? null,
   );
@@ -105,16 +108,24 @@ export function PersonalizedOverview({ overview, onContinue }: PersonalizedOverv
                 {isOpen && (
                   <ul className={styles.lessonList}>
                     {module.lessons.map((lesson) => (
-                      <li key={lesson.lessonNumber} className={styles.lessonItem}>
-                        <span className={lesson.isCompleted ? styles.lessonIconDone : styles.lessonIcon}>
-                          {lesson.isCompleted ? (
-                            <CheckIcon size={11} strokeWidth={3} />
-                          ) : (
-                            <span className={styles.lessonDot} />
-                          )}
-                        </span>
-                        <span className={styles.lessonTitle}>{lesson.lessonTitle}</span>
-                        <span className={styles.lessonDuration}>{lesson.duration}</span>
+                      <li key={lesson.lessonNumber}>
+                        <button
+                          type="button"
+                          className={styles.lessonItem}
+                          onClick={() => onOpenLesson?.(module.moduleNumber, lesson.lessonNumber)}
+                          disabled={!onOpenLesson}
+                          aria-label={`${lesson.lessonTitle}${lesson.isCompleted ? ' (completed)' : ''}`}
+                        >
+                          <span className={lesson.isCompleted ? styles.lessonIconDone : styles.lessonIcon}>
+                            {lesson.isCompleted ? (
+                              <CheckIcon size={11} strokeWidth={3} />
+                            ) : (
+                              <span className={styles.lessonDot} />
+                            )}
+                          </span>
+                          <span className={styles.lessonTitle}>{lesson.lessonTitle}</span>
+                          <span className={styles.lessonDuration}>{lesson.duration}</span>
+                        </button>
                       </li>
                     ))}
                   </ul>
@@ -152,7 +163,7 @@ export function PersonalizedOverview({ overview, onContinue }: PersonalizedOverv
       </div>
 
       <button type="button" className={styles.continueButton} onClick={onContinue}>
-        Continue Learning
+        {finished ? 'Review the Course' : overview.overallProgress > 0 ? 'Continue Learning' : 'Start Learning'}
       </button>
     </>
   );

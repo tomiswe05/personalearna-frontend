@@ -1,8 +1,12 @@
 import { useState, type FormEvent } from 'react';
-import type { UserRole } from '../../types/user';
+import { Link, useNavigate } from 'react-router';
+import { errorMessage } from '../../api/client';
+import { authApi } from '../../api/endpoints';
+import type { SignupRole } from '../../types/user';
 import styles from './SignUpPage.module.css';
 
-type SignupRole = Exclude<UserRole, 'admin'>;
+// Matches the backend's rule: 8+ characters, at least one digit.
+const PASSWORD_RULE = /^(?=.*\d).{8,}$/;
 
 const ROLE_OPTIONS: Array<{ value: SignupRole; label: string; description: string }> = [
   { value: 'student', label: 'Student', description: 'I want to learn from my own material.' },
@@ -11,6 +15,8 @@ const ROLE_OPTIONS: Array<{ value: SignupRole; label: string; description: strin
 ];
 
 export function SignUpPage() {
+  const navigate = useNavigate();
+  const [submitting, setSubmitting] = useState(false);
   const [step, setStep] = useState<'role' | 'details'>('role');
   const [role, setRole] = useState<SignupRole | null>(null);
   const [name, setName] = useState('');
@@ -24,8 +30,14 @@ export function SignUpPage() {
     window.setTimeout(() => setStep('details'), 350);
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!role || submitting) return;
+
+    if (!PASSWORD_RULE.test(password)) {
+      setError('Password must be at least 8 characters and contain at least one number.');
+      return;
+    }
 
     if (password !== confirmPassword) {
       setError('Passwords do not match.');
@@ -33,7 +45,15 @@ export function SignUpPage() {
     }
 
     setError(null);
-    // TODO: wire up POST /users/signup once API integration begins
+    setSubmitting(true);
+    try {
+      const result = await authApi.signup({ name, email, password, role });
+      // The 6-digit code is emailed (or printed in the server terminal locally).
+      navigate(`/verify-email?email=${encodeURIComponent(result.email)}`);
+    } catch (err) {
+      setError(errorMessage(err));
+      setSubmitting(false);
+    }
   }
 
   const selectedRoleLabel = ROLE_OPTIONS.find((option) => option.value === role)?.label;
@@ -115,7 +135,7 @@ export function SignUpPage() {
                   id="password"
                   type="password"
                   className={styles.input}
-                  placeholder="At least 8 characters"
+                  placeholder="At least 8 characters, including a number"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   required
@@ -139,12 +159,16 @@ export function SignUpPage() {
 
               {error && <p className={styles.error}>{error}</p>}
 
-              <button type="submit" className={styles.submit}>
-                Sign Up
+              <button type="submit" className={styles.submit} disabled={submitting}>
+                {submitting ? 'Creating account…' : 'Sign Up'}
               </button>
             </form>
           </>
         )}
+
+        <p className={styles.switchLink}>
+          Already have an account? <Link to="/login">Log in</Link>
+        </p>
       </div>
     </div>
   );

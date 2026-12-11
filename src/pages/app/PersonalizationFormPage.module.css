@@ -343,7 +343,18 @@
   transition: background 0.15s ease;
 }
 
-.finishButton:hover {
+.errorText {
+  margin: 0;
+  font-size: 13px;
+  color: #ff3f00;
+}
+
+.finishButton:disabled {
+  background: #beb7a4;
+  cursor: not-allowed;
+}
+
+.finishButton:hover:not(:disabled) {
   background: #ff7f11;
 }
 

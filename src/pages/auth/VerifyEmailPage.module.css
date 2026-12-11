@@ -173,3 +173,35 @@
     font-size: 18px;
   }
 }
+
+.sentTo {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  color: #6b6459;
+}
+
+.sentTo strong {
+  color: #000000;
+}
+
+.emailInput {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #ede9e1;
+  border-radius: 12px;
+  font-family: 'Figtree', sans-serif;
+  font-size: 14px;
+  outline: none;
+}
+
+.emailInput:focus {
+  border-color: #ff7f11;
+}
+
+.notice {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  color: #1f9d68;
+}

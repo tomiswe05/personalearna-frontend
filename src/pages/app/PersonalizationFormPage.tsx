@@ -1,6 +1,10 @@
 import { Fragment, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import type { LearningStyle, LearningPace, MediaPreference } from '../../types/curriculum';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { toApiError } from '../../api/client';
+import { learningApi, queryKeys } from '../../api/endpoints';
+import { AppHeader } from '../../components/AppHeader';
+import type { Curriculum, LearningStyle, LearningPace, MediaPreference } from '../../types/curriculum';
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon } from '../../components/icons';
 import styles from './PersonalizationFormPage.module.css';
 
@@ -44,6 +48,35 @@ export function PersonalizationFormPage() {
   const [learningPace, setLearningPace] = useState<LearningPace | null>(null);
   const [mediaPreference, setMediaPreference] = useState<MediaPreference | null>(null);
   const [additionalPreferences, setAdditionalPreferences] = useState('');
+  const queryClient = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+
+  const enroll = useMutation({
+    mutationFn: () =>
+      learningApi.enroll(id!, {
+        learningStyle: learningStyle!,
+        learningPace: learningPace!,
+        mediaPreference: mediaPreference!,
+        additionalPreferences: additionalPreferences.trim() || undefined,
+      }),
+    onSuccess: (course) => {
+      // The course is now queued; the detail page polls until it's ready.
+      queryClient.setQueryData(queryKeys.course(id!), course);
+      queryClient.setQueryData<Curriculum>(queryKeys.upload(id!), (prev) =>
+        prev ? { ...prev, hasLesson: true } : prev,
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.uploads });
+      navigate(`/curriculum/${id}`, { replace: true });
+    },
+    onError: (err) => {
+      const apiError = toApiError(err);
+      if (apiError.code === 'ALREADY_ENROLLED') {
+        navigate(`/curriculum/${id}`, { replace: true });
+        return;
+      }
+      setError(apiError.message);
+    },
+  });
 
   function goNext() {
     setDirection('forward');
@@ -64,14 +97,11 @@ export function PersonalizationFormPage() {
   }
 
   function handleFinish() {
-    // Avatar Picker only makes sense when a video is actually being
-    // generated — text/audio-only lessons have nothing to attach an
-    // avatar to, so skip straight past it for those.
-    const needsAvatar = mediaPreference === 'video' || mediaPreference === 'mixed';
-
-    // TODO: combine this step's answers (+ Avatar Picker's, if visited)
-    // and call POST /curriculum/:id/enroll once API integration begins
-    navigate(needsAvatar ? `/curriculum/${id}/avatar` : `/curriculum/${id}/lesson`);
+    if (!learningStyle || !learningPace || !mediaPreference || enroll.isPending) return;
+    setError(null);
+    // Video lessons and the Avatar Picker arrive in Milestone 4. Until then
+    // every course is built as text, so video/mixed go straight to enrolling too.
+    enroll.mutate();
   }
 
   const canGoNext =
@@ -84,9 +114,7 @@ export function PersonalizationFormPage() {
 
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <span className={styles.brand}>PersonaLearn</span>
-      </header>
+      <AppHeader />
 
       <div className={styles.backRow}>
         <button type="button" className={styles.backLink} onClick={() => navigate(`/curriculum/${id}`)}>
@@ -240,6 +268,7 @@ export function PersonalizationFormPage() {
                 <textarea
                   className={styles.textarea}
                   placeholder="e.g. Keep it beginner-friendly, focus on practical examples..."
+                  maxLength={500}
                   value={additionalPreferences}
                   onChange={(event) => setAdditionalPreferences(event.target.value)}
                 />
@@ -249,8 +278,8 @@ export function PersonalizationFormPage() {
         </div>
 
         <div className={styles.navRow}>
-          <p className={styles.helperText}>
-            {step < 3 ? 'Select an option to continue' : 'Optional — you can leave this blank'}
+          <p className={error ? styles.errorText : styles.helperText}>
+            {error ?? (step < 3 ? 'Select an option to continue' : 'Optional — you can leave this blank')}
           </p>
           <div className={styles.navButtons}>
             <button type="button" className={styles.navArrow} onClick={goBack} disabled={step === 0}>
@@ -266,8 +295,13 @@ export function PersonalizationFormPage() {
                 <ArrowRightIcon />
               </button>
             ) : (
-              <button type="button" className={styles.finishButton} onClick={handleFinish}>
-                Continue
+              <button
+                type="button"
+                className={styles.finishButton}
+                onClick={handleFinish}
+                disabled={enroll.isPending}
+              >
+                {enroll.isPending ? 'Starting…' : 'Build My Course'}
               </button>
             )}
           </div>

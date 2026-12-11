@@ -1,5 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
+import { errorMessage } from '../../api/client';
+import { authApi } from '../../api/endpoints';
+import { useAuth } from '../../auth/context';
 import styles from './ResetPasswordPage.module.css';
 
 // Matches the backend's rule: 8+ characters, at least one digit.
@@ -10,6 +13,9 @@ export function ResetPasswordPage() {
   // the link in the reset email, e.g. /reset-password?token=abc123.
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
+  const navigate = useNavigate();
+  const { status, signOut } = useAuth();
+  const [submitting, setSubmitting] = useState(false);
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -17,8 +23,9 @@ export function ResetPasswordPage() {
 
   // Checks there's a token, the password meets the strength rule, and the
   // two password fields match — then (once wired up) sends the reset request.
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
 
     if (!token) {
       setError('This reset link is invalid or missing. Please request a new one.');
@@ -36,8 +43,16 @@ export function ResetPasswordPage() {
     }
 
     setError(null);
-    // TODO: wire up POST /auth/reset-password with { token, password } once
-    // API integration begins
+    setSubmitting(true);
+    try {
+      const result = await authApi.resetPassword({ token, password });
+      // Resetting logs out every device (this one too), so go to Log In.
+      if (status === 'signedIn') await signOut();
+      navigate('/login', { replace: true, state: { notice: result.message } });
+    } catch (err) {
+      setError(errorMessage(err));
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -81,8 +96,8 @@ export function ResetPasswordPage() {
 
           {error && <p className={styles.error}>{error}</p>}
 
-          <button type="submit" className={styles.submit}>
-            Reset Password
+          <button type="submit" className={styles.submit} disabled={submitting}>
+            {submitting ? 'Saving…' : 'Reset Password'}
           </button>
         </form>
       </div>

@@ -1,45 +1,37 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
-import { ArrowLeftIcon } from '../../components/icons';
+import { Navigate, useNavigate, useParams } from 'react-router';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { errorMessage, toApiError } from '../../api/client';
+import { learningApi, queryKeys } from '../../api/endpoints';
+import { AppHeader } from '../../components/AppHeader';
+import { PageError, PageLoading } from '../../components/PageState';
+import { ArrowLeftIcon, ArrowRightIcon, CheckIcon } from '../../components/icons';
+import { lessonPath, useLesson } from './useLesson';
 import styles from './LessonPage.module.css';
 
-// Mirrors one MicroLesson from UserCurriculum.modules[].lessons[] — only
-// the fields the text-reading state actually needs. videoUrl/videoStatus
-// etc. belong to the video state, built separately.
-interface MockMicroLesson {
-  moduleTitle: string;
-  moduleNumber: number;
-  lessonNumber: number;
-  lessonTitle: string;
-  duration: string;
-  script: string;
-  quizCount: number;
+// /curriculum/:id/lesson (the overview's "Continue Learning") goes to the
+// first lesson not yet completed, or the first lesson if all are done.
+export function ResumeLesson() {
+  const { id = '' } = useParams<{ id: string }>();
+  const courseQuery = useQuery({
+    queryKey: queryKeys.course(id),
+    queryFn: () => learningApi.course(id),
+  });
+  const course = courseQuery.data;
+
+  if (courseQuery.isPending) return <PageLoading />;
+  if (!course || course.generationStatus !== 'ready') return <Navigate to={`/curriculum/${id}`} replace />;
+
+  const lessons = course.modules.flatMap((m) => m.lessons.map((l) => ({ m: m.moduleNumber, l })));
+  const target = lessons.find((x) => !x.l.isCompleted) ?? lessons[0];
+  if (!target) return <Navigate to={`/curriculum/${id}`} replace />;
+  return <Navigate to={lessonPath(id, target.m, target.l.lessonNumber)} replace />;
 }
-
-// Placeholder — real data comes from a UserCurriculum once API integration
-// begins. Only 1 module/1 lesson ever exists right now (free-tier cap on
-// AI Agent 2), so there's nothing to page between yet.
-const MOCK_LESSON: MockMicroLesson = {
-  moduleTitle: 'Cell Structure & Function',
-  moduleNumber: 1,
-  lessonNumber: 1,
-  lessonTitle: 'What Is a Cell?',
-  duration: '2-3 minutes',
-  script: `Every living thing you've ever seen — a tree, a bird, even you — is built from the same basic unit: the cell.
-
-Think of a cell like a tiny factory. It has a control room, called the nucleus, which holds the instructions for everything the cell does. Surrounding it is the cytoplasm, a gel-like substance where most of the cell's work actually happens.
-
-Just like a factory needs walls, a cell has a membrane — a thin barrier that decides what gets in and what stays out. This is how cells protect themselves while still exchanging nutrients and waste with the world around them.
-
-Some cells have an extra layer of protection, especially in plants, called a cell wall. This gives plant cells a rigid structure, which is why a stalk of celery snaps instead of squishing.
-
-Every function of a living organism, from growing to healing to breathing, ultimately comes down to what's happening inside cells like these.`,
-  quizCount: 1,
-};
 
 export function LessonPage() {
   const navigate = useNavigate();
-  const { id } = useParams<{ id: string }>();
+  const { curriculumId, moduleNumber, lessonNumber, validPosition, courseQuery, ready, ucId, lessonQuery, refreshProgress } =
+    useLesson();
   const [readProgress, setReadProgress] = useState(0);
 
   useEffect(() => {
@@ -50,13 +42,59 @@ export function LessonPage() {
     handleScroll();
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+  }, [lessonQuery.data]);
 
-  function handleTakeQuiz() {
-    navigate(`/curriculum/${id}/quiz`);
+  // A new lesson starts at the top of the page.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [moduleNumber, lessonNumber]);
+
+  const complete = useMutation({
+    mutationFn: () => learningApi.complete(ucId, moduleNumber, lessonNumber),
+    onSuccess: () => refreshProgress(),
+  });
+
+  const overviewPath = `/curriculum/${curriculumId}`;
+
+  function shell(children: React.ReactNode) {
+    return (
+      <div className={styles.page}>
+        <AppHeader />
+        <div className={styles.backRow}>
+          <button type="button" className={styles.backLink} onClick={() => navigate(overviewPath)}>
+            <ArrowLeftIcon size={14} />
+            Back to course
+          </button>
+        </div>
+        {children}
+      </div>
+    );
   }
 
-  const paragraphs = MOCK_LESSON.script.split('\n\n');
+  if (courseQuery.isPending || (ready && validPosition && lessonQuery.isPending)) return shell(<PageLoading />);
+  if (courseQuery.isError) {
+    return shell(<PageError message={errorMessage(courseQuery.error)} onRetry={() => courseQuery.refetch()} />);
+  }
+  // Still being built (or failed): the overview shows the status.
+  if (!ready) return <Navigate to={overviewPath} replace />;
+  if (!validPosition || lessonQuery.isError || !lessonQuery.data) {
+    const notFound = !validPosition || toApiError(lessonQuery.error).status === 404;
+    return shell(
+      <PageError
+        message={notFound ? "We couldn't find that lesson." : errorMessage(lessonQuery.error)}
+        onRetry={notFound ? undefined : () => lessonQuery.refetch()}
+      />,
+    );
+  }
+
+  const { lesson, previous, next } = lessonQuery.data;
+  const paragraphs = lesson.script.split(/\n\s*\n/);
+  const hasQuiz = lesson.quizCount > 0;
+  const quizPassed = lesson.quizzes.filter((q) => q.passed).length;
+
+  function handleTakeQuiz() {
+    navigate(`${lessonPath(curriculumId, moduleNumber, lessonNumber)}/quiz`);
+  }
 
   return (
     <div className={styles.page}>
@@ -64,21 +102,28 @@ export function LessonPage() {
         <div className={styles.progressFill} style={{ width: `${readProgress}%` }} />
       </div>
 
-      <header className={styles.header}>
-        <span className={styles.brand}>PersonaLearn</span>
-      </header>
+      <AppHeader />
 
       <div className={styles.backRow}>
-        <button type="button" className={styles.backLink} onClick={() => navigate(`/curriculum/${id}`)}>
+        <button type="button" className={styles.backLink} onClick={() => navigate(overviewPath)}>
           <ArrowLeftIcon size={14} />
-          Back
+          Back to course
         </button>
       </div>
 
       <div className={styles.content}>
-        <p className={styles.moduleLabel}>Module {MOCK_LESSON.moduleNumber} · {MOCK_LESSON.moduleTitle}</p>
-        <h1 className={styles.title}>{MOCK_LESSON.lessonTitle}</h1>
-        <p className={styles.duration}>{MOCK_LESSON.duration}</p>
+        <p className={styles.moduleLabel}>
+          Module {lesson.moduleNumber} · {lesson.moduleTitle}
+        </p>
+        <h1 className={styles.title}>{lesson.lessonTitle}</h1>
+        <p className={styles.duration}>
+          {lesson.duration}
+          {lesson.isCompleted && (
+            <span className={styles.completedTag}>
+              <CheckIcon size={11} strokeWidth={3} /> Completed
+            </span>
+          )}
+        </p>
 
         <div className={styles.script}>
           {paragraphs.map((paragraph, index) => (
@@ -87,19 +132,75 @@ export function LessonPage() {
             </p>
           ))}
         </div>
+
+        <nav className={styles.lessonNav} aria-label="Lessons">
+          {previous ? (
+            <button
+              type="button"
+              className={styles.lessonNavButton}
+              onClick={() => navigate(lessonPath(curriculumId, previous.moduleNumber, previous.lessonNumber))}
+            >
+              <ArrowLeftIcon size={14} />
+              Previous lesson
+            </button>
+          ) : (
+            <span />
+          )}
+          {next ? (
+            <button
+              type="button"
+              className={styles.lessonNavButton}
+              onClick={() => navigate(lessonPath(curriculumId, next.moduleNumber, next.lessonNumber))}
+            >
+              Next lesson
+              <ArrowRightIcon size={14} />
+            </button>
+          ) : (
+            <button type="button" className={styles.lessonNavButton} onClick={() => navigate(overviewPath)}>
+              Back to course
+              <ArrowRightIcon size={14} />
+            </button>
+          )}
+        </nav>
       </div>
 
       <div className={styles.quizBar}>
         <div className={styles.quizBarInner}>
           <div className={styles.quizPromptText}>
-            <p className={styles.quizPromptTitle}>Ready to check your understanding?</p>
+            <p className={styles.quizPromptTitle}>
+              {lesson.isCompleted
+                ? 'Lesson complete'
+                : hasQuiz
+                  ? 'Ready to check your understanding?'
+                  : 'Finished reading?'}
+            </p>
             <p className={styles.quizPromptSubtitle}>
-              {MOCK_LESSON.quizCount} quick question{MOCK_LESSON.quizCount === 1 ? '' : 's'} based on this lesson.
+              {complete.isError
+                ? errorMessage(complete.error)
+                : hasQuiz
+                  ? quizPassed > 0
+                    ? `${quizPassed} of ${lesson.quizCount} question${lesson.quizCount === 1 ? '' : 's'} answered correctly.`
+                    : `${lesson.quizCount} quick question${lesson.quizCount === 1 ? '' : 's'} based on this lesson.`
+                  : 'Mark this lesson complete to update your progress.'}
             </p>
           </div>
-          <button type="button" className={styles.quizButton} onClick={handleTakeQuiz}>
-            Take the Quiz
-          </button>
+          <div className={styles.quizActions}>
+            {!lesson.isCompleted && (
+              <button
+                type="button"
+                className={hasQuiz ? styles.secondaryButton : styles.quizButton}
+                onClick={() => complete.mutate()}
+                disabled={complete.isPending}
+              >
+                {complete.isPending ? 'Saving…' : 'Mark complete'}
+              </button>
+            )}
+            {hasQuiz && (
+              <button type="button" className={styles.quizButton} onClick={handleTakeQuiz}>
+                {quizPassed === lesson.quizCount ? 'Review the Quiz' : 'Take the Quiz'}
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

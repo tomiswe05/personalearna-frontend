@@ -174,9 +174,23 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding-top: 10px;
+  width: 100%;
+  padding: 10px 0 0;
+  border: none;
+  background: none;
+  font-family: 'Figtree', sans-serif;
   font-size: 13px;
   color: #1c1a17;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lessonItem:disabled {
+  cursor: default;
+}
+
+.lessonItem:hover:not(:disabled) .lessonTitle {
+  color: #ff3f00;
 }
 
 .lessonIcon,
