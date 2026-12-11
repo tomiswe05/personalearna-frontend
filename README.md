@@ -19,7 +19,7 @@ To point at a different server, copy `.env.example` to `.env.local` and set `VIT
 
 Other commands: `npm run build` (type-check + production build), `npm run lint`.
 
-## What's wired to the API (Milestone 1)
+## What's wired to the API
 
 | Page | Endpoints |
 |---|---|
@@ -28,16 +28,20 @@ Other commands: `npm run build` (type-check + production build), `npm run lint`.
 | Personalize, Course overview | `POST /curriculum/{id}/enroll`, `GET /curriculum/{id}/user-curriculum` (polled while building) |
 | Lesson | `GET /user-curricula/{ucId}/lessons/{m}/{l}`, `POST …/complete` |
 | Quiz | `POST /curriculum/{ucId}/attempt`, `POST /curriculum/{ucId}/explain` |
+| Join a class (students) | `GET /classes/lookup`, `POST /users/join-class`, `/users/classes` |
+| Teacher dashboard, Invite, Student detail, Upload & assign | `/curriculum/teacher/students*`, `POST /curriculum/{id}/assign` |
+| Parent dashboard, Add child, Child detail, "Learn as {child}" | `/parent/children*` (child mode adds `?childId=`) |
+| Choose avatar, Library, Upload a photo (with consent) | `GET/POST/DELETE /heygen/avatars`, `GET /heygen/voices` |
+| Course video banner, lesson video | `POST /heygen/video/{ucId}`, `GET /heygen/video/{ucId}/status` (polled while videos are made) |
 
 - `src/api/client.ts`: axios instance, tokens, automatic token refresh, error messages.
 - `src/api/endpoints.ts`: one typed function per endpoint. Types in `src/types/` match the server.
 - `src/auth/`: who's logged in, and route guards (signed-out users go to Log In; each role
   has its own home page).
 - Every page loads from its URL, so refreshing any page works.
-
-Still sample data: Teacher and Parent pages, Join a Class (Milestone 3), and the avatar
-pages (Milestone 4). Until video arrives, every course is built as text, so the avatar
-step is skipped.
+- Video and Mixed courses ask for an avatar after personalizing (**Skip for now** keeps the
+  course as text until one is chosen). Video links may be relative to the server (the fake
+  provider's sample clip); `mediaUrl()` resolves them against `VITE_API_URL`.
 
 **Tokens:** stored in `localStorage` so you stay logged in across tabs and refreshes. The
 access token lasts 15 minutes and is renewed automatically; only one renewal runs at a time,
@@ -97,3 +101,24 @@ PYTHON=~/.venvs/personalearn-server/bin/python3 npm run e2e
   (`$TMPDIR/personalearn-e2e/server.log`).
 - `npm run e2e:report` opens the last HTML report; failures keep a trace and screenshot in
   `test-results/`.
+- Specs: `s1`–`s6` (student loop), `t-teacher` (T1–T4), `p-parent` (P1–P4), `v-video`
+  (V1–V3; V4 is covered by S4).
+
+## CI
+
+`.github/workflows/ci.yml` runs on every pull request:
+
+- **Build, lint, audit**: `npm run build`, `npm run lint`, `npm audit --audit-level=high`.
+- **End-to-end UAT**: checks out personalearn-server (the branch with the same name if it
+  exists, otherwise `main`), starts MongoDB, and runs the whole Playwright suite. If the
+  server repository is private, add a read-only token as the `SERVER_REPO_TOKEN` secret.
+
+## Deploy
+
+```bash
+VITE_API_URL=https://<your-api> npm run build   # outputs dist/
+```
+
+Host `dist/` on any static host (Render static site, Netlify, Vercel, Cloudflare Pages).
+Send every unknown path to `index.html` (single-page app routing), and add the site's
+address to the server's `CORS_ORIGINS` and `FRONTEND_URL`.
